@@ -87,9 +87,9 @@ window.unityZvuk = function (ctx, slucka) {
     },
     pocet(n) { ludi = n; for (const v of vrstvy) v.g.gain.setTargetAtTime(n >= v.def.od ? v.def.hlasitost : 0, ctx.currentTime, 0.8); },
     // Tón sa ozve na najbližšej šestnástine (najviac o 0,15 s), takže aj náhodné ťukanie sedí do hudby.
-    // v = poloha gombíka na mobile, -3 až 3. Vráti pusti() a posun(v): každý stupeň zahrá ďalší tón ako na harfe.
-    ton(trubica, kolky, naraz, v) {
-      const h = S.hlasy[trubica], zaklad = h.tony[kolky % h.tony.length], s = 1 / Math.max(1, naraz) ** 0.35, pan = (trubica - 3.5) / 3.5 * 0.7, k = osmina / 2;
+    // v = poloha gombíka na mobile, -3 až 3. sila = hlasitosť 0 až 1. Vráti pusti() a posun(v): každý stupeň zahrá ďalší tón ako na harfe.
+    ton(trubica, kolky, naraz, v, sila = 1) {
+      const h = S.hlasy[trubica], zaklad = h.tony[kolky % h.tony.length], s = sila / Math.max(1, naraz) ** 0.35, pan = (trubica - 3.5) / 3.5 * 0.7, k = osmina / 2;
       const doba = () => { const teraz = ctx.currentTime + 0.005; return zaciatok === null ? teraz : zaciatok + Math.ceil((teraz - zaciatok) / k) * k; };
       let m = stupen(zaklad, v), t = doba(), drzany = null;
       uder[h.nastroj](m, t, s, pan);

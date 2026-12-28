@@ -60,7 +60,9 @@ The 8 branches of the big screen are 8 strips of 16 RGB pixels. Black is transpa
 3. Target: the computer with `server/` (127.0.0.1 on the same Mac), Subnet 0, Universe 0.
 4. In the composition put the 8 strips straight above the 8 tubes. A line moving up then leaves the tube and goes on in the branch.
 
-/admin shows Art-Net frames per second. The page draws a tap by itself too, so leave the branch part of CHASE and HOLD black, or a tap shows twice.
+With the music on, light on the branches also plays: each branch has its instrument, a line moving up plays higher notes, brighter is louder. Light that stands still fades out after 4 seconds and plays again when it moves. These notes never go back to Resolume.
+
+/admin shows Art-Net frames per second. The page draws a tap by itself too, so leave the branch part of CHASE and HOLD black, or a tap shows and plays twice.
 
 Same code, two ways to run it:
 

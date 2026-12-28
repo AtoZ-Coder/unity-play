@@ -22,7 +22,7 @@
   const BODOV = 16; let svetlo = null, pixely = null, pixelyCas = -1e9;
   const svetlu = (m) => { if (svetlo && svetlo.readyState === 1) svetlo.send(JSON.stringify(m)); };
   const posliStav = () => svetlu({ t: 'stav', ludia: ludia.size, hra: !!zvuk });
-  if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8090'}/screen`); svetlo.binaryType = 'arraybuffer'; svetlo.onopen = posliStav; svetlo.onmessage = ({ data }) => { if (data.byteLength === 4 + TRUBIC * BODOV * 3) { pixely = new Uint8Array(data, 4); pixelyCas = performance.now(); } }; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
+  if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8090'}/screen`); svetlo.binaryType = 'arraybuffer'; svetlo.onopen = posliStav; svetlo.onmessage = ({ data }) => { if (data.byteLength === 4 + TRUBIC * BODOV * 3) { pixely = new Uint8Array(data, 4); pixelyCas = performance.now(); hrajPixely(); } }; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
 
   // ---------- Ľudia a tóny ----------
   const ludia = new Map(); // id -> { trubica, videny, ton }
@@ -40,6 +40,26 @@
   }
   function pusti(t) { if (!t || t.do !== null) return; t.do = teraz(); if (t.zvuk) t.zvuk.pusti(); svetlu({ t: 'ton', trubica: t.trubica + 1, on: false }); }
   function posun(t, v) { t.v = v; vratit[t.trubica] = true; if (t.zvuk) t.zvuk.posun(v); svetlu({ t: 'v', trubica: t.trubica + 1, v }); }
+
+  // ---------- Svetlo z Resolume hrá: konár = nástroj, výška svetla = výška tónu, jas = hlasitosť ----------
+  // Ide len do zvuku, nikdy nie späť do Resolume, inak by sa spúšťali navzájom dokola.
+  const svetla = Array.from({ length: TRUBIC }, () => ({ svieti: false, v: 0, ton: null, od: -1e9, zmena: 0 }));
+  function ticho(s) { if (s.ton) s.ton.pusti(); s.ton = null; }
+  function hrajPixely() {
+    if (!zvuk) return;
+    svetla.forEach((s, i) => {
+      let jas = 0, vaha = 0, sucet = 0;
+      for (let p = 0; p < BODOV; p++) { const k = (i * BODOV + p) * 3, x = Math.max(pixely[k], pixely[k + 1], pixely[k + 2]) / 255; jas = Math.max(jas, x); vaha += x * x; sucet += x * x * p; }
+      if (jas < (s.svieti ? .1 : .2)) { s.svieti = false; return ticho(s); }
+      const presne = sucet / vaha / (BODOV - 1) * 6 - 3, novy = !s.svieti && teraz() - s.od > 120; // stred svetla, -3 až 3; stroboskop najviac 8 tónov za sekundu
+      const posunute = s.svieti && Math.abs(presne - s.v) > .6; // rezerva, aby tón na hranici neskákal
+      if (novy || posunute) {
+        s.v = Math.round(presne); s.zmena = teraz();
+        if (s.ton) s.ton.posun(s.v);
+        else { s.od = teraz(); s.svieti = true; s.ton = zvuk.ton(i, 0, svetla.filter((x) => x.ton).length + 1, s.v, .35 + .65 * jas); }
+      } else if (teraz() - s.zmena > 4000) ticho(s); // stojace svetlo dohrá, znova sa ozve pri pohybe
+    });
+  }
 
   function pocet() {
     $('n').textContent = ludia.size; $('kolko').textContent = spojene ? T.ludi(ludia.size) : T.bez;
@@ -68,6 +88,7 @@
     else if (m.t === 'koniec') { pusti(c.ton); ludia.delete(m.id); pocet(); }
   }
   setInterval(() => {
+    if (teraz() - pixelyCas > 2000) for (const s of svetla) { s.svieti = false; ticho(s); } // Resolume prestal posielať
     for (const [id, c] of ludia) {
       if (c.ton && c.ton.do === null && teraz() - c.ton.obnovene > 2500) pusti(c.ton); // mobil zmizol uprostred tónu
       if (teraz() - c.videny > 12000) { pusti(c.ton); ludia.delete(id); pocet(); }
