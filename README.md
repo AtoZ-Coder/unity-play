@@ -10,7 +10,7 @@ phone -> relay (Cloudflare) -> server (MacBook) -> OSC -> Resolume -> tubes
 
 | Folder | What |
 |---|---|
-| `index.html` | button page, shown by GitHub Pages |
+| `index.html` | button page, shown by GitHub Pages. Without a relay address it runs as a preview |
 | `server/` | runs on the MacBook: game rules, OSC, Art-Net, statistics, logs |
 | `relay/` | runs on Cloudflare: passes messages between phones and the MacBook |
 | `docs/web-app-spec.md` | messages and rules, read this before you change anything |

@@ -1,6 +1,6 @@
 # UNITY web app: spec for Maťo
 
-28 Dec 2026, version 2.2. Written for you and for any AI tool you build with. Give it the whole file.
+28 Dec 2026, version 2.3. Written for you and for any AI tool you build with. Give it the whole file.
 A basic version of the button page, server and relay is in the repo and works locally. Design and polish are yours. Change what does not fit, but tell Adam before you change section 4, his server depends on it.
 
 ## 1. What the demo is
@@ -63,13 +63,15 @@ Do not:
 - use `alert`, new windows, install banners, permission questions
 - put any secret key in the repo. It is public.
 
-Optional extras, each inside a check if the phone supports it: keep the screen on, short vibration on press.
+Optional extras, each inside a check if the phone supports it: keep the screen on.
 
 Keep all addresses in one place at the top of the file. The same page also runs from Adam's MacBook for the spare tablet:
 
 ```js
 const RELAY = location.hostname.endsWith('github.io') ? 'wss://<relay address>' : 'ws://' + location.host;
 ```
+
+No relay address yet: preview, the buttons react and nothing is sent.
 
 JavaScript off or no show code: show one sentence, "Scan the QR code again" or "Play on the tablet".
 
@@ -80,7 +82,6 @@ JavaScript off or no show code: show one sentence, "Scan the QR code again" or "
 | connecting | logo, "Connecting" |
 | live | colour, number, buttons, player count |
 | paused | "Wait for the start", buttons dimmed |
-| ended | "The show is over", link to the portfolio |
 | lost | "Connecting again", buttons stay visible |
 
 ## 3. Part B: "Load demo" on the portfolio site
@@ -144,7 +145,7 @@ This is the contract. All messages are JSON over WebSocket `<RELAY>/ws?s=<show c
 | `{"t":"join","v":1,"id":"k3f9","lang":"sk","w":390,"h":844}` | after connecting. `id` only if you have one from before. |
 | `{"t":"press","n":17,"b":"chase","k":3}` | `k` = taps since the last message for this button. `n` counts messages from 1. |
 | `{"t":"ping","n":5}` | every 5 seconds |
-| `{"t":"report","rtt50":18,"rtt95":60,"rttMax":210,"taps":420,"sent":140,"acked":140,"reconnects":0,"mode":"ws","errors":[]}` | every 10 seconds |
+| `{"t":"report","rtt50":18,"rtt95":60,"rttMax":210,"taps":420,"sent":140,"acked":140,"reconnects":0,"errors":[]}` | every 10 seconds |
 
 Sending rule: first tap goes out at once. More taps within 200 ms are added up and go out together as one message with a higher `k`. So at most 5 messages per second per phone, and no tap is lost. This keeps us inside the free limit of the relay.
 
@@ -154,7 +155,6 @@ Sending rule: first tap goes out at once. More taps within 200 ms are added up a
 |---|---|
 | `{"t":"welcome","v":1,"id":"k3f9","slot":3,"color":"#EF9F27","buttons":[...],"state":"live","players":12}` | you are in, column 3 |
 | `{"t":"ack","n":17,"r":"played"}` | answer to press message 17 |
-| `{"t":"ended"}` | show code is not valid any more |
 | `{"t":"full"}` | 100 phones already play |
 | `{"t":"rejoin"}` | server does not know you, for example after a restart. Send `join` again. |
 | `{"t":"state","state":"paused","players":12}` | show state or player count changed |
@@ -180,22 +180,11 @@ Results in `ack`:
 States: `live`, `paused`, `auto`. In `auto` the show runs without phones, show it as paused.
 
 ### Connection rules
-- WebSocket not open after 2 seconds, or closed 3 times in a row: switch to web requests.
 - Lost connection: retry after 0.3, 0.6, 1.2, 2.5, then every 5 seconds. Add up to 0.3 seconds of random delay, so 30 phones do not return in the same moment.
 - Page visible again after the phone was locked: reconnect at once.
 - Keep `id` in memory, and in `localStorage` if it works. Same `id` returns the same colour.
 - MacBook not connected to the relay: the relay sends `state` = `paused`. Show it as paused, not as an error.
 - Never store presses while offline. Drop them.
-
-### Web requests as fallback
-Same relay address with `https://`. Add `?s=<show code>` to each request.
-
-| Request | Body | Answer |
-|---|---|---|
-| `POST /api/join` | same as `join` | same as `welcome` |
-| `POST /api/press` | `{"id":"k3f9","n":17,"b":"chase","k":3}` | `ack` |
-| `GET /api/state?id=k3f9` | | same as `state`, ask every 5 seconds |
-| `POST /api/report` | same as `report` | empty |
 
 ## 5. Backend
 
@@ -207,20 +196,18 @@ Cloudflare Worker with one Durable Object per show code.
 | Address | For |
 |---|---|
 | `/ws?s=` | phones |
-| `/api/*?s=` | phones, fallback |
 | `/host` | the MacBook, with the secret key |
 
-- Passes phone messages to the MacBook with a connection number, and answers back. No game rules, no storage except one note: this show ended.
+- Passes phone messages to the MacBook with a connection number, and answers back. No game rules, no storage.
 - Accepts only the address of the button page as origin, messages under 1 KB, at most 100 phones.
-- Show ended on /admin: answers `ended`. A code without a MacBook: answers `paused`.
-- Fallback requests: waits up to 1 second for the MacBook, then answers `off`.
+- A code without a MacBook: answers `paused`. A new show gets a new code, so old links only wait.
 
 ### UNITY server
 One Node.js program on the MacBook, port 8080.
 
 | Address | For | Open to |
 |---|---|---|
-| `/`, `/ws`, `/api/*` | the same `index.html` from the repo, same messages | spare tablet |
+| `/`, `/ws` | the same `index.html` from the repo, same messages | spare tablet |
 | `/pixels` | light data for demo mode | this MacBook only |
 | `/admin` | statistics and show buttons | this MacBook only |
 | `/site/` | local copy of the portfolio, plan B | this MacBook only |
@@ -270,8 +257,6 @@ npm run fake
 - `http://localhost:8080/` is your page. Edit `index.html`, reload.
 - `http://localhost:8080/admin` has LIVE, PAUSE PHONES and the numbers.
 - `ws://localhost:8080/pixels` sends a moving line of light for demo mode.
-- Bad network: `FAKE_DELAY=500 FAKE_LOSS=0.05 npm run fake` (Mac, Linux). On Windows write both values into `server/.env`.
-- Add `?http=1` to the page address to test the fallback without WebSocket.
 - On your phone: open `http://<address of your computer>:8080/` in the same Wi-Fi.
 
 ## 7. Done when
@@ -282,8 +267,7 @@ Part A
 - [ ] two fingers on two buttons work
 - [ ] opens from the camera app on mobile data with weak signal
 - [ ] works when opened inside Instagram or Messenger
-- [ ] works with WebSocket blocked
-- [ ] missing or old show code: clear message
+- [ ] missing show code: clear message
 - [ ] works in a private window
 - [ ] mobile data off for 10 seconds, then on: same colour, no reload
 - [ ] phone locked for 1 minute: ready again in 2 seconds

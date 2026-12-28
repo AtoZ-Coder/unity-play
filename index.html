@@ -33,28 +33,27 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   var BASE = ONLINE ? RELAY : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
   var CODE = (/[?&]s=([A-Za-z0-9]+)/.exec(location.search) || [])[1] || '';
   var QUERY = '?s=' + encodeURIComponent(CODE.toUpperCase());
-  var FORCE_HTTP = /[?&]http=1/.test(location.search); // test of the fallback
 
   // ---------- texts ----------
   var SK = /^(sk|cs)/i.test(navigator.language || '');
   var TEXT = {
     connecting: ['Connecting', 'Pripájam'], paused: ['Wait for the start', 'Čakaj na začiatok'], lost: ['Connecting again', 'Pripájam znova'],
-    ended: ['The show is over', 'Predstavenie skončilo'], full: ['Full, try again soon', 'Plno, skús o chvíľu'], nocode: ['Scan the QR code again', 'Naskenuj QR kód znova'],
-    soon: ['Not online yet', 'Ešte nie je online'], players: ['Players: ', 'Hráči: ']
+    full: ['Full, try again soon', 'Plno, skús o chvíľu'], nocode: ['Scan the QR code again', 'Naskenuj QR kód znova'],
+    preview: ['Preview, not connected', 'Ukážka, nepripojené'], players: ['Players: ', 'Hráči: ']
   };
   function T(k) { return TEXT[k][SK ? 1 : 0]; }
   function el(id) { return document.getElementById(id); }
   document.documentElement.lang = SK ? 'sk' : 'en';
 
   // ---------- state ----------
-  var id = null, live = false, players = 0, joined = false, stop = false, ws = null, http = FORCE_HTTP, open = false;
+  var id = null, live = false, players = 0, joined = false, ws = null, heard = 0, started = false, full = false;
   var fails = 0, reconnects = 0, retry = null, n = 0, taps = 0, sent = 0, acked = 0, waiting = {}, rtt = [], errors = [];
   try { id = localStorage.getItem('unity-id'); } catch (e) { /* works without */ }
   window.onerror = function (m) { if (errors.length < 5) errors.push(String(m)); };
 
   function show(key) {
     el('status').textContent = key === 'live' ? T('players') + players : T(key);
-    document.body.className = key === 'live' || key === 'lost' ? '' : 'off';
+    document.body.className = key === 'live' || key === 'lost' || key === 'preview' ? '' : 'off';
   }
 
   // ---------- buttons ----------
@@ -71,7 +70,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       box.appendChild(b);
     });
   }
-  function hit(b) { b.className = 'hit'; setTimeout(function () { b.className = ''; }, 60); if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) { /* extra */ } }
+  function hit(b) { b.className = 'hit'; setTimeout(function () { b.className = ''; }, 60); }
   function tap(b) {
     if (!live || !joined) return; // never store presses while offline
     taps++;
@@ -87,20 +86,20 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   // ---------- messages ----------
   function on(m) {
     if (m.t === 'welcome') {
-      id = m.id; joined = true; players = m.players;
-      try { localStorage.setItem('unity-id', id); } catch (e) { /* works without */ }
+      id = m.id; joined = true; full = false; players = m.players;
+      try { if (id) localStorage.setItem('unity-id', id); } catch (e) { /* works without */ }
       document.body.style.setProperty('--c', m.color); el('slot').textContent = m.slot;
       drawButtons(m.buttons); state(m.state);
-    } else if (m.t === 'state') { players = m.players; state(m.state); if (!joined && m.state !== 'none') join(); }
+    } else if (m.t === 'state') { players = m.players; state(m.state); if (!joined) join(); }
     else if (m.t === 'ack') {
       acked++;
       if (waiting[m.n]) { rtt.push(Date.now() - waiting[m.n]); if (rtt.length > 200) rtt.shift(); delete waiting[m.n]; }
       if (m.r === 'wait') countdown('wave', m.ms);
     } else if (m.t === 'pong') { if (waiting['p' + m.n]) { rtt.push(Date.now() - waiting['p' + m.n]); delete waiting['p' + m.n]; } }
     else if (m.t === 'rejoin') { joined = false; join(); }
-    else if (m.t === 'ended' || m.t === 'full') { stop = true; live = false; show(m.t); }
+    else if (m.t === 'full') full = true;
   }
-  function state(s) { live = s === 'live'; if (!stop) show(live ? 'live' : 'paused'); }
+  function state(s) { live = s === 'live'; show(live ? 'live' : 'paused'); }
   function countdown(b, ms) {
     var x = document.querySelector('[data-b=' + b + ']'); if (!x || x.disabled) return;
     var text = x.textContent, end = Date.now() + ms; x.disabled = true;
@@ -110,55 +109,37 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function join() { if (Date.now() - lastJoin < 1000) return; lastJoin = Date.now(); send({ t: 'join', v: 1, id: id || undefined, lang: navigator.language, w: innerWidth, h: innerHeight }); }
 
   // ---------- connection ----------
-  function send(m) {
-    if (http) return request(m);
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify(m));
-  }
-  function request(m) {
-    var x = new XMLHttpRequest(), get = m.t === 'ping' || m.t === 'state';
-    if (id && !m.id) m.id = id;
-    x.open(get ? 'GET' : 'POST', BASE.replace(/^ws/, 'http') + '/api/' + (get ? 'state' : m.t) + QUERY + (get && id ? '&id=' + id : ''));
-    x.timeout = 4000;
-    x.onload = function () { try { on(JSON.parse(x.responseText)); } catch (e) { /* next answer */ } };
-    x.onerror = x.ontimeout = function () { live = false; if (!stop) show('lost'); };
-    if (get) x.send(); else { x.setRequestHeader('Content-Type', 'application/json'); x.send(JSON.stringify(m)); }
-  }
+  function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
   function connect() {
-    clearTimeout(retry); if (stop) return;
-    if (http || !window.WebSocket) { http = true; joined = false; lastJoin = 0; join(); return; }
-    var me, done = false;
-    try { me = ws = new WebSocket(BASE + '/ws' + QUERY); } catch (e) { http = true; return connect(); }
-    var slow = setTimeout(function () { if (me.readyState === 0) { if (!open) { http = true; } me.close(); lost(); } }, open ? 5000 : 2000);
-    me.onopen = function () { clearTimeout(slow); open = true; fails = 0; lastJoin = 0; join(); };
-    me.onmessage = function (e) { heard = Date.now(); try { on(JSON.parse(e.data)); } catch (x) { errors.push(String(x)); } };
+    clearTimeout(retry);
+    var me = ws = new WebSocket(BASE + '/ws' + QUERY), slow = setTimeout(function () { me.close(); lost(); }, 5000);
+    me.onopen = function () { clearTimeout(slow); fails = 0; heard = Date.now(); join(); };
+    me.onmessage = function (e) { heard = Date.now(); on(JSON.parse(e.data)); };
     me.onclose = lost;
     function lost() {
-      if (done) return; done = true; clearTimeout(slow); if (me !== ws) return;
-      joined = false; live = false; pending = {}; waiting = {}; reconnects++;
-      if (stop) return;
-      if (++fails >= 3 && !open) http = true;
-      show('lost');
-      retry = setTimeout(connect, (http ? 0 : [300, 600, 1200, 2500, 5000][Math.min(fails - 1, 4)] || 300) + Math.random() * 300);
+      clearTimeout(slow); if (me !== ws) return; // an old connection must not touch the new one
+      ws = null; joined = live = false; pending = {}; waiting = {}; reconnects++; show(full ? 'full' : 'lost');
+      retry = setTimeout(connect, full ? 5000 : [300, 600, 1200, 2500, 5000][Math.min(fails++, 4)] + Math.random() * 300);
     }
   }
-  var heard = Date.now();
   setInterval(function () {
-    if (stop || document.hidden) return;
-    if (!http && ws && ws.readyState === 1 && Date.now() - heard > 12000) { heard = Date.now(); ws.close(); ws.onclose(); return; } // dead connection
-    if (http && !joined) return join();
+    if (document.hidden || !ws || ws.readyState !== 1) return;
+    if (Date.now() - heard > 12000) { ws.close(); ws.onclose(); return; } // dead connection
     waiting['p' + ++n] = Date.now(); send({ t: 'ping', n: n });
   }, 5000);
   setInterval(function () {
     if (!joined || document.hidden) return;
     var s = rtt.slice().sort(function (a, b) { return a - b; }), at = function (q) { return s[Math.floor(s.length * q)] || 0; };
-    send({ t: 'report', rtt50: at(0.5), rtt95: at(0.95), rttMax: s[s.length - 1] || 0, taps: taps, sent: sent, acked: acked, reconnects: reconnects, mode: http ? 'http' : 'ws', errors: errors });
+    send({ t: 'report', rtt50: at(0.5), rtt95: at(0.95), rttMax: s[s.length - 1] || 0, taps: taps, sent: sent, acked: acked, reconnects: reconnects, errors: errors });
   }, 10000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && !stop && !http && (!ws || ws.readyState > 1)) connect(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && started && (!ws || ws.readyState > 1)) connect(); });
 
   // ---------- start ----------
-  if (ONLINE && !CODE) show('nocode');
-  else if (!BASE) show('soon');
-  else { show('connecting'); connect(); }
+  if (!BASE) { // relay not online yet: the buttons react, nothing is sent
+    on({ t: 'welcome', slot: 1, color: '#F0997B', players: 0, buttons: [{ b: 'chase', sk: 'VLNA HORE', en: 'CHASE' }, { b: 'flash', sk: 'BLESK', en: 'FLASH' }, { b: 'wave', sk: 'VŠETCI', en: 'WAVE' }] });
+    show('preview');
+  } else if (ONLINE && !CODE) show('nocode');
+  else { started = true; show('connecting'); connect(); }
 })();
 </script>
 </body>

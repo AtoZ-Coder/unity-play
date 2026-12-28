@@ -10,10 +10,10 @@ export function oscMessage(address, value) {
   return Buffer.concat([pad(address), pad(',i'), v]);
 }
 
-export function createResolume({ host, port }) {
+export function createResolume(host) {
   const udp = dgram.createSocket('udp4');
   udp.on('error', (e) => console.error('OSC:', e.message));
-  const clip = (layer, n) => udp.send(oscMessage(`/composition/layers/${layer}/clips/${n}/connect`, 1), port, host);
+  const clip = (layer, n) => udp.send(oscMessage(`/composition/layers/${layer}/clips/${n}/connect`, 1), 7000, host);
   return {
     trigger(b, slot) { if (b === 'wave') clip(9, 1); else clip(slot, b === 'flash' ? 2 : 1); },
     auto() { clip(11, 1); },

@@ -7,12 +7,11 @@ table{border-collapse:collapse;margin-top:16px}td{padding:4px 24px 4px 0}td+td{f
 </style>
 <h1>UNITY <span id="state"></span></h1>
 <button data-a="live">LIVE</button><button data-a="pause">PAUSE PHONES</button><button data-a="auto">AUTO SHOW</button>
-<button data-a="flash">TEST FLASH</button><button data-a="mark">MARK</button><button data-a="end">END SHOW</button>
+<button data-a="flash">TEST FLASH</button><button data-a="mark">MARK</button>
 <p id="msg" aria-live="polite"></p><table id="t"></table>
 <script>
 const $ = (i) => document.getElementById(i);
 document.querySelectorAll('button').forEach((b) => { b.onclick = async () => {
-  if (b.dataset.a === 'end' && !confirm('End the show? This QR code stops working.')) return;
   const r = await fetch('/admin/' + b.dataset.a, { method: 'POST' }); $('msg').textContent = b.textContent + (r.ok ? ' done' : ' failed');
 }; });
 const rows = (m) => [

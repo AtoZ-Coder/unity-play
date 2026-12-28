@@ -11,9 +11,8 @@ import { createFakeLight, createResolume, listenArtNet } from './light.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url)), env = process.env, FAKE = process.argv.includes('--fake');
 const PORT = +(env.PORT || 8080);
 const CODE = env.SHOW_CODE || Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
-const PAGE = `${env.PAGE_URL || 'https://atoz-coder.github.io/unity-play/'}?s=${CODE}`;
-const SITE_ORIGINS = (env.SITE_ORIGINS || 'https://amatkk.github.io').split(',');
-const DELAY = FAKE ? +(env.FAKE_DELAY || 0) : 0, LOSS = FAKE ? +(env.FAKE_LOSS || 0) : 0; // ms, 0..1
+const PAGE = `https://atoz-coder.github.io/unity-play/?s=${CODE}`;
+const SITE_ORIGIN = 'https://amatkk.github.io';
 
 // ---------- log files ----------
 const DIR = join(HERE, '..', 'logs', new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-'));
@@ -29,7 +28,7 @@ function onFrame(rgb) {
   const msg = Buffer.concat([head, rgb]);
   for (const ws of pixels) if (ws.bufferedAmount < 4000) ws.send(msg); // slow browser skips frames
 }
-const light = FAKE ? createFakeLight(onFrame) : createResolume({ host: env.RESOLUME_HOST || '127.0.0.1', port: +(env.RESOLUME_PORT || 7000) });
+const light = FAKE ? createFakeLight(onFrame) : createResolume(env.RESOLUME_HOST || '127.0.0.1');
 const artnet = FAKE ? light.stats : listenArtNet({ host: env.ARTNET_HOST || '0.0.0.0', universe: +(env.ARTNET_UNIVERSE || 0) }, onFrame);
 const game = new Game({
   state: FAKE ? 'live' : 'paused',
@@ -40,7 +39,6 @@ const game = new Game({
 // ---------- phones ----------
 const local = new Map(); // ws -> player id
 function parse(raw) { if (raw.length > 1024) return null; try { return JSON.parse(raw); } catch { return null; } }
-const later = (fn) => { if (LOSS && Math.random() < LOSS) return; if (DELAY) setTimeout(fn, DELAY); else fn(); };
 
 let lastState = '';
 function broadcastState(force) { // at most once per second, only when something changed
@@ -67,8 +65,8 @@ const relay = {
       let e; try { e = JSON.parse(raw); } catch { return; }
       if (e.gone) { this.ids.delete(e.c); return; }
       const answer = game.handle(e.m, this.ids.get(e.c));
-      if (answer?.t === 'welcome' && !e.once) this.ids.set(e.c, answer.id);
-      if (answer || e.once) this.out.push({ c: e.c, m: answer ?? { t: 'ok' } });
+      if (answer?.t === 'welcome') this.ids.set(e.c, answer.id);
+      if (answer) this.out.push({ c: e.c, m: answer });
     });
     ws.on('error', (err) => console.error('Relay:', err.message));
     ws.on('close', () => {
@@ -91,11 +89,10 @@ const ACTIONS = {
   live() { game.setState('live'); }, pause() { game.setState('paused'); }, auto() { game.setState('auto'); light.auto(); },
   flash() { for (let s = 1; s <= 8; s++) light.trigger('flash', s); },
   mark() { logEvent({ at: Date.now(), type: 'MARK' }); },
-  end() { game.setState('paused'); if (relay.ok) relay.ws.send(JSON.stringify({ end: true })); },
 };
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x'), path = url.pathname;
+const server = http.createServer((req, res) => {
+  const path = new URL(req.url, 'http://x').pathname;
   if (path === '/') return page(res, join(HERE, '..', 'index.html'));
   if (path.startsWith('/admin')) {
     if (!isLocal(req) || !ownOrigin(req)) return json(res, { error: 'this MacBook only' }, 403);
@@ -104,30 +101,23 @@ const server = http.createServer(async (req, res) => {
     const act = path.slice(7);
     if (req.method === 'POST' && Object.hasOwn(ACTIONS, act)) { ACTIONS[act](); broadcastState(true); return json(res, { ok: true }); }
   }
-  if (path === '/api/state') return later(() => json(res, game.handle({ t: 'state', id: url.searchParams.get('id') }) ?? game.stateMessage()));
-  if (req.method === 'POST' && ['/api/join', '/api/press', '/api/report'].includes(path)) {
-    let raw = '';
-    for await (const part of req) { raw += part; if (raw.length > 1024) return json(res, { error: 'too long' }, 413); }
-    const m = parse(raw);
-    return later(() => json(res, (m && game.handle({ ...m, t: path.slice(5) })) || { t: 'ok' }));
-  }
   json(res, { error: 'not found' }, 404);
 });
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 server.on('upgrade', (req, socket, head) => {
   const path = new URL(req.url, 'http://x').pathname;
-  const allowed = path === '/ws' || (path === '/pixels' && isLocal(req) && (ownOrigin(req) || SITE_ORIGINS.includes(req.headers.origin)));
+  const allowed = path === '/ws' || (path === '/pixels' && isLocal(req) && (ownOrigin(req) || req.headers.origin === SITE_ORIGIN));
   if (!allowed) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
   wss.handleUpgrade(req, socket, head, (ws) => (path === '/ws' ? onPhone(ws) : onSite(ws)));
 });
 function onPhone(ws) {
   local.set(ws, null);
-  ws.on('message', (raw) => later(() => {
+  ws.on('message', (raw) => {
     const answer = game.handle(parse(raw), local.get(ws));
     if (answer?.t === 'welcome') local.set(ws, answer.id);
     if (answer && ws.readyState === 1) ws.send(JSON.stringify(answer));
-  }));
+  });
   ws.on('error', () => {}); ws.on('close', () => local.delete(ws));
 }
 function onSite(ws) {

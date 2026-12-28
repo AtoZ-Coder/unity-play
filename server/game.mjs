@@ -8,7 +8,7 @@ export const BUTTONS = [
   { b: 'flash', sk: 'BLESK', en: 'FLASH', cool: 250 },
   { b: 'wave', sk: 'VŠETCI', en: 'WAVE', cool: 3000 },
 ];
-const SLOT_GAP = 250, WAVE_GAP = 3000, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 10, MAX_PLAYERS = 100;
+const SLOT_GAP = 250, WAVE_GAP = 3000, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 10;
 
 export class Game {
   // onTrigger(button, slot) starts a clip. onEvent(type, data) goes to the log.
@@ -34,7 +34,7 @@ export class Game {
   handle(msg, id) {
     if (!msg || typeof msg !== 'object') return this.drop('format');
     if (msg.t === 'join') return this.join(msg);
-    const p = this.players.get(id ?? msg.id);
+    const p = this.players.get(id);
     if (!p) { this.drop('unknown player'); return { t: 'rejoin' }; } // after a restart: the page joins again by itself
     const now = Date.now();
     p.seen = now;
@@ -43,7 +43,6 @@ export class Game {
     switch (msg.t) {
       case 'press': return this.press(p, msg, now);
       case 'ping': return { t: 'pong', n: msg.n };
-      case 'state': return this.stateMessage();
       case 'report': this.report(p, msg); return null;
       default: return this.drop('unknown type');
     }
@@ -58,7 +57,6 @@ export class Game {
     const old = typeof msg.id === 'string' && /^[1-8][a-f0-9]{8}$/.test(msg.id) ? msg.id : null;
     let p = old && this.players.get(old);
     if (!p) {
-      if (this.active(now).length >= MAX_PLAYERS) return { t: 'full' };
       const slot = old ? +old[0] : this.freeSlot(now);
       p = { id: old ?? slot + randomBytes(4).toString('hex'), slot, second: now, inSecond: 0, report: null };
       this.players.set(p.id, p);
@@ -107,7 +105,7 @@ export class Game {
 
   report(p, m) {
     const num = (x) => (Number.isFinite(+x) ? +x : 0);
-    p.report = { rtt50: num(m.rtt50), rtt95: num(m.rtt95), rttMax: num(m.rttMax), reconnects: num(m.reconnects), mode: m.mode === 'http' ? 'http' : 'ws' };
+    p.report = { rtt50: num(m.rtt50), rtt95: num(m.rtt95), rttMax: num(m.rttMax), reconnects: num(m.reconnects) };
     this.onEvent('report', { id: p.id, ...p.report, taps: num(m.taps), sent: num(m.sent), acked: num(m.acked), errors: (Array.isArray(m.errors) ? m.errors : []).slice(0, 5).map((e) => String(e).slice(0, 200)) });
   }
 }
