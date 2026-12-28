@@ -40,21 +40,13 @@ For a show use `npm run show`. It starts again after a crash. Set `SHOW_CODE` in
 
 ## Put the relay online
 
-Needs a free Cloudflare account.
+Needs a free Cloudflare account. On the MacBook, once:
 
 ```
-cd relay
-npm install
-npx wrangler login
-npm run deploy
-npm run key
+./setup-relay.sh
 ```
 
-`npm run key` asks for a secret. Use a long random one, for example from `openssl rand -hex 32`. Then:
-
-1. Copy `server/.env.example` to `server/.env`, fill in `RELAY_URL` (starts with `wss://`), `RELAY_KEY` and `SHOW_CODE`.
-2. Put the same `wss://` address into `RELAY` at the top of the script in `index.html`.
-3. GitHub: Settings, Pages, Deploy from a branch, `main`, `/ (root)`.
+It logs you in, uploads the relay, makes a secret key and writes `server/.env`. Then put the address it prints into `RELAY` at the top of the script in `index.html`, with `wss://` instead of `https://`, and push.
 
 This repo is public. The key belongs only in `server/.env` and in Cloudflare.
 
