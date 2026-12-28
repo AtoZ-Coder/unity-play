@@ -57,7 +57,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   }
 
   // ---------- buttons ----------
-  var pending = {}; // button -> taps not sent yet
+  var pending = {}, seen = {}, timer = null; // button -> taps not sent yet, buttons already sent in this half second
   function drawButtons(list) {
     var box = el('buttons'); box.textContent = '';
     list.forEach(function (x) {
@@ -73,14 +73,13 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   function hit(b) { b.className = 'hit'; setTimeout(function () { b.className = ''; }, 60); }
   function tap(b) {
     if (!live || !joined) return; // never store presses while offline
-    taps++;
-    var p = pending[b] || (pending[b] = { k: 0, timer: null });
-    p.k++;
-    if (!p.timer) { flush(b); p.timer = setTimeout(function next() { p.timer = null; if (p.k) { flush(b); p.timer = setTimeout(next, 200); } }, 200); }
+    taps++; pending[b] = (pending[b] || 0) + 1;
+    if (!seen[b]) flush(); // the first tap of a button goes out at once, more taps wait for the next half second
   }
-  function flush(b) {
-    var p = pending[b], m = { t: 'press', n: ++n, b: b, k: p.k };
-    p.k = 0; sent++; waiting[n] = Date.now(); send(m);
+  function flush() {
+    for (var b in pending) seen[b] = true;
+    waiting[++n] = Date.now(); sent++; send({ t: 'press', n: n, k: pending }); pending = {};
+    timer = timer || setTimeout(function () { timer = null; seen = {}; if (Object.keys(pending).length) flush(); }, 500);
   }
 
   // ---------- messages ----------
@@ -94,7 +93,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
     else if (m.t === 'ack') {
       acked++;
       if (waiting[m.n]) { rtt.push(Date.now() - waiting[m.n]); if (rtt.length > 200) rtt.shift(); delete waiting[m.n]; }
-      if (m.r === 'wait') countdown('wave', m.ms);
+      if (m.r.wave === 'wait') countdown('wave', m.ms);
     } else if (m.t === 'pong') { if (waiting['p' + m.n]) { rtt.push(Date.now() - waiting['p' + m.n]); delete waiting['p' + m.n]; } }
     else if (m.t === 'rejoin') { joined = false; join(); }
     else if (m.t === 'full') full = true;

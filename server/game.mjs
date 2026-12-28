@@ -8,7 +8,7 @@ export const BUTTONS = [
   { b: 'flash', sk: 'BLESK', en: 'FLASH', cool: 250 },
   { b: 'wave', sk: 'VŠETCI', en: 'WAVE', cool: 3000 },
 ];
-const SLOT_GAP = 250, WAVE_GAP = 3000, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 20;
+const SLOT_GAP = 250, WAVE_GAP = 3000, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 10;
 
 export class Game {
   // onTrigger(button, slot) starts a clip. onEvent(type, data) goes to the log.
@@ -72,33 +72,39 @@ export class Game {
     return used.indexOf(Math.min(...used)) + 1;
   }
 
+  // k = taps per button since the last message, for example { chase: 3, wave: 1 }
   press(p, msg, now) {
-    const button = BUTTONS.find((x) => x.b === msg.b);
-    if (!button) return this.drop('unknown button');
-    const taps = Math.min(50, Math.max(1, Math.trunc(+msg.k) || 1));
-    this.count.taps += taps; this.count.messages++;
-    const answer = (r, more) => {
-      this.onEvent('press', { id: p.id, slot: p.slot, b: msg.b, k: taps, r });
-      return { t: 'ack', n: msg.n, r, ...more };
-    };
-    if (this.state !== 'live') return answer('off');
-    if (msg.b === 'wave') {
-      const left = this.lastWave + WAVE_GAP - now;
-      if (left > 0) return answer('wait', { ms: left });
-      this.lastWave = now;
-      this.fire('wave', 0); this.count.played++;
-      return answer('played');
+    const pressed = BUTTONS.filter(({ b }) => msg.k?.[b] > 0);
+    if (!pressed.length) return this.drop('unknown button');
+    this.count.messages++;
+    const r = {};
+    for (const { b } of pressed) {
+      const k = Math.min(50, Math.trunc(msg.k[b]) || 1);
+      this.count.taps += k;
+      r[b] = this.start(b, p.slot, now);
+      this.onEvent('press', { id: p.id, slot: p.slot, b, k, r: r[b] });
     }
-    const s = this.slots[p.slot - 1], left = s.last + SLOT_GAP - now;
+    return { t: 'ack', n: msg.n, r, ms: Math.max(0, this.lastWave + WAVE_GAP - now) };
+  }
+
+  start(b, slot, now) {
+    if (this.state !== 'live') return 'off';
+    if (b === 'wave') {
+      if (now - this.lastWave < WAVE_GAP) return 'wait';
+      this.lastWave = now;
+      this.fire(b, 0); this.count.played++;
+      return 'played';
+    }
+    const s = this.slots[slot - 1], left = s.last + SLOT_GAP - now;
     if (left <= 0 && !s.timer) {
       s.last = now;
-      this.fire(msg.b, p.slot); this.count.played++;
-      return answer('played');
+      this.fire(b, slot); this.count.played++;
+      return 'played';
     }
-    s.next = msg.b; // never a queue: only the newest press waits
-    s.timer ??= setTimeout(() => { s.timer = null; s.last = Date.now(); this.fire(s.next, p.slot); }, Math.max(0, left));
+    s.next = b; // never a queue: only the newest press waits
+    s.timer ??= setTimeout(() => { s.timer = null; s.last = Date.now(); this.fire(s.next, slot); }, Math.max(0, left));
     this.count.merged++;
-    return answer('merged');
+    return 'merged';
   }
 
   fire(b, slot) { this.count.triggers++; this.onEvent('trigger', { b, slot }); this.onTrigger(b, slot); }

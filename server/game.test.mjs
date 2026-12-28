@@ -20,7 +20,7 @@ test('same id keeps its column, also after a restart', () => {
 
 test('fast presses: one now, one follow-up, never a queue', async () => {
   const { g, fired } = make(), { id } = g.handle({ t: 'join' });
-  const r = Array.from({ length: 8 }, (_, n) => g.handle({ t: 'press', n, b: n === 7 ? 'flash' : 'chase', k: 2 }, id).r);
+  const r = Array.from({ length: 8 }, (_, n) => Object.values(g.handle({ t: 'press', n, k: { [n === 7 ? 'flash' : 'chase']: 2 } }, id).r)[0]);
   assert.deepEqual(r, ['played', ...Array(7).fill('merged')]);
   await wait(600);
   assert.deepEqual(fired, [['chase', 1], ['flash', 1]]);
@@ -29,16 +29,16 @@ test('fast presses: one now, one follow-up, never a queue', async () => {
 
 test('wave has one cooldown for the whole room', () => {
   const { g } = make(), a = g.handle({ t: 'join' }).id, b = g.handle({ t: 'join' }).id;
-  assert.equal(g.handle({ t: 'press', n: 1, b: 'wave' }, a).r, 'played');
-  const second = g.handle({ t: 'press', n: 1, b: 'wave' }, b);
-  assert.equal(second.r, 'wait'); assert.ok(second.ms > 2500);
+  assert.equal(g.handle({ t: 'press', n: 1, k: { wave: 1 } }, a).r.wave, 'played');
+  const second = g.handle({ t: 'press', n: 1, k: { wave: 1 } }, b);
+  assert.equal(second.r.wave, 'wait'); assert.ok(second.ms > 2500);
 });
 
 test('paused show fires nothing, also not a waiting press', async () => {
   const { g, fired } = make(), { id } = g.handle({ t: 'join' });
-  g.handle({ t: 'press', n: 1, b: 'chase' }, id); g.handle({ t: 'press', n: 2, b: 'chase' }, id);
+  g.handle({ t: 'press', n: 1, k: { chase: 1 } }, id); g.handle({ t: 'press', n: 2, k: { chase: 1 } }, id);
   g.setState('paused');
-  assert.equal(g.handle({ t: 'press', n: 3, b: 'chase' }, id).r, 'off');
+  assert.equal(g.handle({ t: 'press', n: 3, k: { chase: 1 } }, id).r.chase, 'off');
   await wait(400);
   assert.equal(fired.length, 1);
 });
@@ -46,15 +46,15 @@ test('paused show fires nothing, also not a waiting press', async () => {
 test('bad input and floods are dropped', () => {
   const { g } = make(), { id } = g.handle({ t: 'join' });
   assert.equal(g.handle(null), null);
-  assert.equal(g.handle({ t: 'press', b: 'chase' }, 'nobody').t, 'rejoin');
-  assert.equal(g.handle({ t: 'press', b: '/composition/disconnectall' }, id), null);
+  assert.equal(g.handle({ t: 'press', k: { chase: 1 } }, 'nobody').t, 'rejoin');
+  assert.equal(g.handle({ t: 'press', k: { '/composition/disconnectall': 1 } }, id), null);
   const answers = Array.from({ length: 30 }, (_, n) => g.handle({ t: 'ping', n }, id)).filter(Boolean);
-  assert.equal(answers.length, 19); // the bad button above was message 1 of 20
+  assert.equal(answers.length, 9); // the bad button above was message 1 of 10
 });
 
 test('one person mashing all three buttons loses nothing', () => {
   const { g } = make(), { id } = g.handle({ t: 'join' });
-  for (let i = 0; i < 5; i++) for (const b of ['chase', 'flash', 'wave']) g.handle({ t: 'press', n: 1, b, k: 1 }, id); // 5 messages per button per second
+  for (let i = 0; i < 6; i++) g.handle({ t: 'press', n: i, k: { chase: 3, flash: 2, wave: 1 } }, id); // the page sends at most 6 per second
   assert.equal(g.count.dropped, 0);
-  assert.equal(g.count.taps, 15);
+  assert.equal(g.count.taps, 36);
 });

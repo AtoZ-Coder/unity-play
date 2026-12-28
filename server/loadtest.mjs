@@ -12,9 +12,9 @@ for (let i = 0; i < +phones; i++) setTimeout(() => {
     if (m.t === 'welcome') {
       welcomes++;
       setInterval(() => { k++; taps++; }, 1000 / +rate);
-      setInterval(() => { if (!k) return; at.set(++n, performance.now()); sent++; ws.send(JSON.stringify({ t: 'press', n, k, b: ['chase', 'chase', 'flash', 'wave'][n % 4] })); k = 0; }, 200);
+      setInterval(() => { if (!k) return; at.set(++n, performance.now()); sent++; ws.send(JSON.stringify({ t: 'press', n, k: { [['chase', 'chase', 'flash', 'wave'][n % 4]]: k } })); k = 0; }, 500);
     }
-    if (m.t === 'ack') { rtt.push(performance.now() - at.get(m.n)); got[m.r] = (got[m.r] || 0) + 1; }
+    if (m.t === 'ack') { rtt.push(performance.now() - at.get(m.n)); for (const r of Object.values(m.r)) got[r] = (got[r] || 0) + 1; }
   });
 }, i * 20);
 setTimeout(() => {
