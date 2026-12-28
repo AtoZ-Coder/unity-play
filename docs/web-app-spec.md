@@ -124,7 +124,7 @@ const value = bytes[4 + (v * 16 + p) * 3 + c];
 - once per second send `{"t":"drawn","seq":<last frame>,"fps":<number>}`
 - reconnect every second while in demo mode
 
-A first version of this input exists and is tested: `js/live.js` plus a change in `js/world/unity.js`, as a patch file from Adam. It uses an older layout and a different connection. Reuse the shader part, replace the data part.
+A first version of this input exists: `docs/portfolio-live-input.patch`, made for the portfolio repo. It uses an older layout and a different connection. Reuse the shader part, replace the data part.
 
 The scene has 13 LED trees, the show has 8 columns. For demo mode pick 8 trees or build 8 simple ones. Your call.
 
@@ -284,10 +284,3 @@ Part B
 - [ ] server stopped: scene goes on, returns to live by itself
 - [ ] 60 fps for 30 minutes on the MacBook
 - [ ] QR code readable from the last row
-
-## 8. Tell Adam
-
-1. Do you take both parts, or only the button page?
-2. Is the demo view a camera in the UNITY courtyard or a new simple scene?
-3. Final button names in Slovak and English?
-4. When is a first version ready to connect?
