@@ -28,7 +28,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 (function () {
   'use strict';
   // ---------- settings ----------
-  var RELAY = ''; // 'wss://unity-relay.<account>.workers.dev' after the relay is online
+  var RELAY = 'wss://unity-relay.adam-unity.workers.dev';
   var ONLINE = /\.github\.io$/.test(location.hostname);
   var BASE = ONLINE ? RELAY : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
   var CODE = (/[?&]s=([A-Za-z0-9]+)/.exec(location.search) || [])[1] || '';
