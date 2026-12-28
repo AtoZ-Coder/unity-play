@@ -6,6 +6,8 @@ Summary of the planning and building Adam did with Claude on 28 Dec 2026. Read t
 
 A live demo of UNITY, our master's project (not the game engine), in the school projection room. People scan a QR code and press buttons on their phone. Each press starts a clip in Resolume: a line of light rises through 8 Astera tubes on the floor and continues into the virtual UNITY stage on the projector. The virtual stage is the portfolio site, `AmatKk/festival-portfolio`.
 
+**The demo is now `demo/`**: Maťo's big screen and one-button phone page, connected to Resolume by Adam. The three-button page (`index.html`) with the Cloudflare relay still works, but is the older version. Change `demo/` here, the copy in the portfolio repo has none of this.
+
 ## Decisions, and why
 
 | Decision | Why |
@@ -17,7 +19,9 @@ A live demo of UNITY, our master's project (not the game engine), in the school 
 | Rules run on the MacBook, not on the phone | One phone must not flood Resolume or drown out the others. |
 | A small program instead of a Resolume plugin | A Lumiverse sends only to an IP address, and we found no way for a plugin to change it. |
 | Taps leave in half-second bundles | Protects the free daily limit of the relay. The first tap still goes at once. |
-| Final version on site: not on the free Cloudflare plan | Paid plan or own server, with local Wi-Fi as backup. |
+| Live demo: `demo/` over the public MQTT server | Good enough for a demo, no daily limit of ours. No guarantee. |
+| Final version on site: Raspberry Pi and our own router | No internet needed. `docs/raspberry-pi.md`. |
+| Resolume lights the tubes, `demo/` only sends notes | Same reason as the first row. |
 
 ## What works
 
@@ -27,7 +31,10 @@ A live demo of UNITY, our master's project (not the game engine), in the school 
 - 50 simulated phones on one computer: every message answered, Resolume gets at most 32 clip starts per second plus WAVE.
 - Phones return by themselves after a server restart and keep their colour.
 
-Not tested: many real phones at once, iPhone and Android side by side, tubes, light data from the real Resolume, the projection room.
+- `demo/` on Adam's Mac: phone, sound, clips and pixels with the real Resolume.
+- 100 simulated phones on our own server, nothing dropped.
+
+Not tested: many real phones at once, iPhone and Android side by side, tubes, the projection room, `demo/` online over the public server with real phones, the Raspberry Pi and the router.
 
 ## Who does what (proposal, talk to Adam)
 
@@ -37,13 +44,13 @@ Not tested: many real phones at once, iPhone and Android side by side, tubes, li
 
 **Adam**: Resolume clips and mapping, tubes and Art-Net converter, relay account, MacBook server.
 
-**Not built yet**: light recording and replay, local copy of the portfolio for plan B, demo mode.
+**Not built yet**: light recording and replay. The texts and the music in `demo/` are placeholders.
 
 ## Rules for working here
 
 - Work on a branch. Every push to `main` goes live on the real page.
-- Changed a message? Change `index.html`, `server/`, `server/loadtest.mjs` and the spec together. An old page does not work with a new server.
-- Before you push: `cd server && npm test`. For the page: `npm run fake`, then http://localhost:8080 and /admin.
+- Changed a message? Change the page, `server/`, `server/loadtest.mjs` and the spec together. An old page does not work with a new server.
+- Before you push: `cd server && npm test`. For the page: `npm run fake`, then http://localhost:8090/demo/ and /admin. After a change in `demo/*.js`: `node demo/stamp.mjs`.
 - Never commit `server/.env`. You do not need Adam's key, fake mode runs without it.
 - `relay/` changes go online only when Adam runs `npm run deploy` there.
 

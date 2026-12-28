@@ -107,7 +107,7 @@ Connect only after the click, never on page load. Chrome shows a permission ques
 The columns start at the bottom edge of the picture. The real tubes lie on the floor below the screen, so the light looks continuous.
 
 ### Light data
-WebSocket `ws://localhost:8080/pixels`:
+WebSocket `ws://localhost:8090/pixels`:
 
 - text message: JSON, for example `{"t":"state","state":"live","players":12,"url":"<address for the QR code>"}`
 - binary message: 4 bytes frame number (unsigned, little endian), then 384 bytes of colour
@@ -186,6 +186,23 @@ States: `live`, `paused`, `auto`. In `auto` the show runs without phones, show i
 - MacBook not connected to the relay: the relay sends `state` = `paused`. Show it as paused, not as an error.
 - Never store presses while offline. Drop them.
 
+### Demo with music (`demo/`)
+
+Separate messages, same server. Phone and big screen: table at the top of `demo/m/mobil.js`. `v` is the position of the button, -3 to 3. Transport: public MQTT from https, `/room?r=m` (phone) and `/room?r=p` (screen) from http.
+
+Big screen to server, `/screen`:
+
+| Message | Server does |
+|---|---|
+| `{"t":"ton","trubica":3,"on":true,"v":0}` | CHASE on layer 3, HOLD after 250 ms. `on:false` clears HOLD when nobody else holds |
+| `{"t":"v","trubica":3,"v":2}` | layer 3 dashboard link 1 = (v + 3) / 6 |
+| `{"t":"hudba","bpm":100}` | tempo and resync |
+| `{"t":"stav","ludia":12,"hra":true}` | numbers for /admin, first `hra:true` sets LIVE |
+
+Back to the big screen: the same binary light data as `/pixels` (section 3), up to 40 times per second.
+
+`/screen`, `/room?r=p`, `/admin` and `/pixels` are open only to the server's own computer and to `RESOLUME_HOST`.
+
 ## 5. Backend
 
 Adam's part. It is here so you know what stands behind the page, and so either of us is able to build it.
@@ -203,7 +220,7 @@ Cloudflare Worker with one Durable Object per show code.
 - A code without a MacBook: answers `paused`. A new show gets a new code, so old links only wait.
 
 ### UNITY server
-One Node.js program on the MacBook, port 8080.
+One Node.js program on the MacBook, port 8090.
 
 | Address | For | Open to |
 |---|---|---|
@@ -254,10 +271,10 @@ npm install
 npm run fake
 ```
 
-- `http://localhost:8080/` is your page. Edit `index.html`, reload.
-- `http://localhost:8080/admin` has LIVE, PAUSE PHONES and the numbers.
-- `ws://localhost:8080/pixels` sends a moving line of light for demo mode.
-- On your phone: open `http://<address of your computer>:8080/` in the same Wi-Fi.
+- `http://localhost:8090/` is your page. Edit `index.html`, reload.
+- `http://localhost:8090/admin` has LIVE, PAUSE PHONES and the numbers.
+- `ws://localhost:8090/pixels` sends a moving line of light for demo mode.
+- On your phone: open `http://<address of your computer>:8090/` in the same Wi-Fi.
 
 ## 7. Done when
 

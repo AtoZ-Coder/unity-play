@@ -8,14 +8,14 @@ export const BUTTONS = [
   { b: 'flash', sk: 'BLESK', en: 'FLASH', cool: 250 },
   { b: 'wave', sk: 'VŠETCI', en: 'WAVE', cool: 3000 },
 ];
-const SLOT_GAP = 250, WAVE_GAP = 3000, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 10;
+const SLOT_GAP = 250, WAVE_GAP = 3000, HOLD_AFTER = 250, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 10;
 
 export class Game {
   // onTrigger(button, slot) starts a clip. onEvent(type, data) goes to the log.
   constructor({ onTrigger, onEvent = () => {}, state = 'paused' }) {
     Object.assign(this, { onTrigger, onEvent, state });
     this.players = new Map();
-    this.slots = Array.from({ length: SLOTS }, () => ({ last: -Infinity, next: null, timer: null }));
+    this.slots = Array.from({ length: SLOTS }, () => ({ last: -Infinity, next: null, timer: null, held: 0, holding: false, hold: null }));
     this.lastWave = -Infinity;
     this.count = { taps: 0, messages: 0, played: 0, merged: 0, dropped: 0, triggers: 0 };
   }
@@ -26,7 +26,7 @@ export class Game {
 
   setState(state) {
     this.state = state;
-    if (state !== 'live') for (const s of this.slots) { clearTimeout(s.timer); s.timer = null; s.next = null; }
+    if (state !== 'live') this.slots.forEach((s, i) => { clearTimeout(s.timer); s.timer = null; s.next = null; clearTimeout(s.hold); this.release(i + 1); });
     this.onEvent('state', { state });
   }
 
@@ -107,7 +107,24 @@ export class Game {
     return 'merged';
   }
 
-  fire(b, slot) { this.count.triggers++; this.onEvent('trigger', { b, slot }); this.onTrigger(b, slot); }
+  fire(b, slot) {
+    this.count.triggers++; this.onEvent('trigger', { b, slot }); this.onTrigger(b, slot);
+    if (b !== 'chase') return;
+    const s = this.slots[slot - 1]; // the chase replaced a HOLD clip on this layer: bring it back if a finger is still down
+    s.holding = false; clearTimeout(s.hold);
+    s.hold = setTimeout(() => { if (s.held && this.state === 'live') { s.holding = true; this.fire('hold', slot); } }, HOLD_AFTER);
+  }
+
+  release(slot) { const s = this.slots[slot - 1]; if (s.holding) { s.holding = false; this.fire('release', slot); } }
+
+  // A note from the big screen (demo/). Tap = chase. Finger still down after 250 ms = hold, until the last finger on this tube is up.
+  tone(slot, on) {
+    const s = this.slots[slot - 1];
+    if (!s) return this.drop('format');
+    s.held = Math.max(0, s.held + (on ? 1 : -1));
+    if (on) { this.count.taps++; this.start('chase', slot, Date.now()); } else if (!s.held) this.release(slot);
+    return null;
+  }
 
   report(p, m) {
     const num = (x) => (Number.isFinite(+x) ? +x : 0);

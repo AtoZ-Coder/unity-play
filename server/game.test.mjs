@@ -58,3 +58,16 @@ test('one person mashing all three buttons loses nothing', () => {
   assert.equal(g.count.dropped, 0);
   assert.equal(g.count.taps, 36);
 });
+
+test('demo: tap = chase, hold = hold clip until the last finger is up', async () => {
+  const { g, fired } = make();
+  g.tone(3, true); g.tone(3, false);
+  await wait(350);
+  assert.deepEqual(fired, [['chase', 3]]);
+  fired.length = 0;
+  g.tone(3, true); await wait(300); g.tone(3, true); await wait(300); // second person on the same tube
+  g.tone(3, false); assert.deepEqual(fired, [['chase', 3], ['hold', 3], ['chase', 3], ['hold', 3]]);
+  g.tone(3, false); assert.deepEqual(fired.at(-1), ['release', 3]);
+  g.tone(3, true); await wait(300); g.setState('paused'); assert.deepEqual(fired.at(-1), ['release', 3]);
+  assert.equal(g.tone(9, true), null);
+});

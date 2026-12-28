@@ -18,6 +18,7 @@ const rows = (m) => [
   ['Phones', m.players], ['Per column', m.columns.join('  ')], ['Taps per second', m.tapsPerSecond + ', peak ' + m.tapsPeak], ['Taps total', m.taps],
   ['Played / merged / dropped', m.played + ' / ' + m.merged + ' / ' + m.dropped], ['OSC per second', m.triggersPerSecond],
   ['Round trip, slowest phone', m.rtt50 + ' ms, 95 %: ' + m.rtt95 + ' ms'],
+  ['Demo screen', m.screen.on ? m.screen.on + ' open, ' + m.screen.people + ' people, music ' + (m.screen.music ? 'on' : 'OFF') : 'not connected', m.screen.on === 1 && m.screen.music], ['Phones on local Wi-Fi', m.roomPhones],
   ['Relay', m.relay ? 'connected' : 'NOT connected', m.relay], ['Relay reconnects', m.relayReconnects],
   ['Art-Net', m.artnet ? m.artnetFps + ' fps, universes: ' + (m.universes.join(', ') || 'none yet') : 'OFF', m.artnet && m.artnetFps > 0],
   ['Portfolio site', m.site ? (m.siteDraw ? m.siteDraw.fps + ' fps' : 'connected') : 'not connected', m.site > 0], ['QR code', m.url],

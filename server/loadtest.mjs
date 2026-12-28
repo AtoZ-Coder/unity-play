@@ -1,7 +1,7 @@
-// Simulated phones. node loadtest.mjs [phones=50] [taps per second=15] [seconds=20] [address=ws://localhost:8080/ws]
+// Simulated phones. node loadtest.mjs [phones=50] [taps per second=15] [seconds=20] [address=ws://localhost:8090/ws]
 // For the relay: node loadtest.mjs 30 8 20 "wss://<relay>/ws?s=<show code>"   Mind the free daily limit.
 import { WebSocket } from 'ws';
-const [phones = 50, rate = 15, seconds = 20, url = 'ws://localhost:8080/ws'] = process.argv.slice(2);
+const [phones = 50, rate = 15, seconds = 20, url = 'ws://localhost:8090/ws'] = process.argv.slice(2);
 const rtt = [], got = {}; let taps = 0, sent = 0, welcomes = 0, errors = 0;
 for (let i = 0; i < +phones; i++) setTimeout(() => {
   const ws = new WebSocket(url, { origin: process.env.ORIGIN || 'https://atoz-coder.github.io' }), at = new Map(); let n = 0, k = 0;

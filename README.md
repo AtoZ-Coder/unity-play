@@ -11,7 +11,8 @@ phone -> relay (Cloudflare) -> server (MacBook) -> OSC -> Resolume -> tubes
 | Folder | What |
 |---|---|
 | `index.html` | button page, shown by GitHub Pages. Without a relay address it runs as a preview |
-| `server/` | runs on the MacBook: game rules, OSC, Art-Net, statistics, logs |
+| `demo/` | Maťo's version: big screen with music, one-button phone page (tap, hold, scroll). See below |
+| `server/` | runs on the MacBook or a Raspberry Pi: game rules, OSC, Art-Net, statistics, logs |
 | `relay/` | runs on Cloudflare: passes messages between phones and the MacBook |
 | `CLAUDE.md` | background, decisions and who does what. Start here |
 | `docs/web-app-spec.md` | messages and rules, read this before you change anything |
@@ -26,7 +27,7 @@ npm install
 npm run fake
 ```
 
-Buttons: http://localhost:8080/ Statistics: http://localhost:8080/admin
+Buttons: http://localhost:8090/ Statistics: http://localhost:8090/admin
 
 ## With Resolume
 
@@ -38,6 +39,41 @@ Buttons: http://localhost:8080/ Statistics: http://localhost:8080/admin
 Art-Net OFF in the terminal: Resolume holds port 6454. Turn off Art-Net input in Resolume. If it stays off, run the server on another computer and set `RESOLUME_HOST` in `server/.env`. Art-Net ON but no universe on /admin: check the target IP.
 
 For a show use `npm run show`. It starts again after a crash. Set `SHOW_CODE` in `server/.env` first, so the QR code stays the same.
+
+## The demo with music (`demo/`)
+
+| Finger | Sound | Resolume, tube N = layer N |
+|---|---|---|
+| tap | short note | clip 1, CHASE |
+| hold | long note | clip 3, HOLD, 250 ms later. Loops until the last finger is up, then the layer is cleared |
+| scroll up or down | 7 steps, always in tune | layer dashboard, link 1, from 0 to 1, middle 0.5. Link it to anything. Let go: the ring, the branch and the knob glide back to the middle in about 1.5 s |
+| music starts and every loop | | composition tempo 100 BPM and resync, so clips in BPM sync stay in time |
+
+Make CHASE 250 ms long: the picture waits that long for the light to cross the tube. The first music start sets the show LIVE. After that, PAUSE on /admin wins.
+
+### Resolume on the branches
+
+The 8 branches of the big screen are 8 strips of 16 RGB pixels. The branch, its glow and its sparks take the colour you send, pixel by pixel. Black is transparent: about a second later the picture is red again.
+
+1. Fixture: 16 pixels in a line, RGB, 48 channels. Pixel 1 is at the stage, pixel 16 at the tip.
+2. A Lumiverse of its own, 8 fixtures, branch 1 (left) to 8. Start channels 1, 49, 97, 145, 193, 241, 289, 337.
+3. Target: the computer with `server/` (127.0.0.1 on the same Mac), Subnet 0, Universe 0.
+4. In the composition put the 8 strips straight above the 8 tubes. A line moving up then leaves the tube and goes on in the branch.
+
+With the music on, light on the branches also plays: each branch has its instrument, a line moving up plays higher notes, brighter is louder. Light that stands still fades out after 4 seconds and plays again when it moves. These notes never go back to Resolume.
+
+/admin shows Art-Net frames per second. The page draws a tap by itself too, so leave the branch part of CHASE and HOLD black, or a tap shows and plays twice.
+
+Same code, two ways to run it:
+
+| | Live demo, public server | Real thing, no internet |
+|---|---|---|
+| Phones | own mobile data | our Wi-Fi |
+| Big screen, in Chrome | https://atoz-coder.github.io/unity-play/demo/?live=1, allow local network access if Chrome asks | http://localhost:8090/demo/ or the address of the Pi |
+| Between them | public MQTT server | `server/` |
+| Lights | `npm start` on the same MacBook | `server/` |
+
+Raspberry Pi and router: `docs/raspberry-pi.md`. After a change in `demo/*.js` run `node demo/stamp.mjs`.
 
 ## Put the relay online
 
