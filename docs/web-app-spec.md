@@ -1,6 +1,6 @@
 # UNITY web app: spec for Maťo
 
-28 Dec 2026, version 2.3. Written for you and for any AI tool you build with. Give it the whole file.
+28 Dec 2026, version 2.4. Written for you and for any AI tool you build with. Give it the whole file.
 A basic version of the button page, server and relay is in the repo and works locally. Design and polish are yours. Change what does not fit, but tell Adam before you change section 4, his server depends on it.
 
 ## 1. What the demo is
@@ -147,7 +147,7 @@ This is the contract. All messages are JSON over WebSocket `<RELAY>/ws?s=<show c
 | `{"t":"ping","n":5}` | every 5 seconds |
 | `{"t":"report","rtt50":18,"rtt95":60,"rttMax":210,"taps":420,"sent":140,"acked":140,"reconnects":0,"errors":[]}` | every 10 seconds |
 
-Sending rule: first tap goes out at once. More taps within 200 ms are added up and go out together as one message with a higher `k`. So at most 5 messages per second per phone, and no tap is lost. This keeps us inside the free limit of the relay.
+Sending rule: first tap goes out at once. More taps within 200 ms are added up and go out together as one message with a higher `k`. So at most 5 messages per second for each button, 15 for all three, and no tap is lost. This keeps us inside the free limit of the relay.
 
 ### Server to phone
 
@@ -236,7 +236,7 @@ The phone never sends an OSC address, only a button name. The server owns this t
 - Colours are fixed per column and match the clips in Resolume.
 
 ### Safety
-- At most 10 messages per second per phone, the rest is dropped and counted.
+- At most 20 messages per second per phone, the rest is dropped and counted.
 - At most 100 phones, then a friendly "full" message.
 - `/pixels` accepts only the portfolio address and localhost as origin.
 - The program restarts by itself after a crash.
@@ -263,7 +263,7 @@ npm run fake
 
 Part A
 - [ ] first press possible in under 2 seconds on a 6 year old phone
-- [ ] 15 taps per second for 1 minute: no freeze, no zoom, at most 5 messages per second, tap count correct
+- [ ] 15 taps per second for 1 minute: no freeze, no zoom, at most 5 messages per second per button, tap count correct
 - [ ] two fingers on two buttons work
 - [ ] opens from the camera app on mobile data with weak signal
 - [ ] works when opened inside Instagram or Messenger

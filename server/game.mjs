@@ -8,7 +8,7 @@ export const BUTTONS = [
   { b: 'flash', sk: 'BLESK', en: 'FLASH', cool: 250 },
   { b: 'wave', sk: 'VŠETCI', en: 'WAVE', cool: 3000 },
 ];
-const SLOT_GAP = 250, WAVE_GAP = 3000, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 10;
+const SLOT_GAP = 250, WAVE_GAP = 3000, GONE = 15000, FORGET = 600000, MAX_PER_SECOND = 20;
 
 export class Game {
   // onTrigger(button, slot) starts a clip. onEvent(type, data) goes to the log.

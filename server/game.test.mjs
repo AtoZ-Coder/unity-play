@@ -49,5 +49,12 @@ test('bad input and floods are dropped', () => {
   assert.equal(g.handle({ t: 'press', b: 'chase' }, 'nobody').t, 'rejoin');
   assert.equal(g.handle({ t: 'press', b: '/composition/disconnectall' }, id), null);
   const answers = Array.from({ length: 30 }, (_, n) => g.handle({ t: 'ping', n }, id)).filter(Boolean);
-  assert.equal(answers.length, 9); // the bad button above was message 1 of 10
+  assert.equal(answers.length, 19); // the bad button above was message 1 of 20
+});
+
+test('one person mashing all three buttons loses nothing', () => {
+  const { g } = make(), { id } = g.handle({ t: 'join' });
+  for (let i = 0; i < 5; i++) for (const b of ['chase', 'flash', 'wave']) g.handle({ t: 'press', n: 1, b, k: 1 }, id); // 5 messages per button per second
+  assert.equal(g.count.dropped, 0);
+  assert.equal(g.count.taps, 15);
 });
