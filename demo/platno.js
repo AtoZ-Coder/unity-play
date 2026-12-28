@@ -18,10 +18,11 @@
   //   { t:"v", trubica, v }                               gombík sa posunul počas držania, alebo sa po pustení vracia do stredu
   //   { t:"hudba", bpm }                                  začiatok každého kola hudby
   //   { t:"stav", ludia, hra }                            počet ľudí a či hrá hudba
-  let svetlo = null;
+  // Späť chodia pixely z Resolume, 388 bajtov: 4 bajty číslo snímky, potom 8 konárov × 16 pixelov × R G B, pixel 1 = pri pódiu.
+  const BODOV = 16; let svetlo = null, pixely = null, pixelyCas = -1e9;
   const svetlu = (m) => { if (svetlo && svetlo.readyState === 1) svetlo.send(JSON.stringify(m)); };
   const posliStav = () => svetlu({ t: 'stav', ludia: ludia.size, hra: !!zvuk });
-  if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8090'}/screen`); svetlo.onopen = posliStav; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
+  if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8090'}/screen`); svetlo.binaryType = 'arraybuffer'; svetlo.onopen = posliStav; svetlo.onmessage = ({ data }) => { if (data.byteLength === 4 + TRUBIC * BODOV * 3) { pixely = new Uint8Array(data, 4); pixelyCas = performance.now(); } }; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
 
   // ---------- Ľudia a tóny ----------
   const ludia = new Map(); // id -> { trubica, videny, ton }
@@ -135,6 +136,22 @@
     const hlava = (cas - t.od) / dlzka, koniec = t.do === null ? cas : Math.max(t.do, t.od + 170);
     return [Math.max(0, (cas - koniec) / dlzka), hlava];
   }
+  // Svetlo z Resolume cez vlastný obraz konára. Čierna = priehľadná, takže bez klipu sa nič nemení.
+  function kresliPixely(b, i) {
+    const farba = (j) => { // plynulý prechod medzi stredmi pixelov
+      const x = Math.max(0, Math.min(BODOV - 1, j / N * BODOV - .5)), p = Math.floor(x), q = Math.min(BODOV - 1, p + 1), f = x - p;
+      const c = [0, 1, 2].map((k) => pixely[(i * BODOV + p) * 3 + k] * (1 - f) + pixely[(i * BODOV + q) * 3 + k] * f), sila = Math.max(...c);
+      return sila < 3 ? null : [c.map((v) => Math.round(v / sila * 255)).join(), sila / 255];
+    };
+    g.lineCap = 'butt';
+    for (let j = 0; j < N; j += 4) {
+      const f = farba(j + 2); if (!f) continue;
+      for (const [sirka, a] of [[9, .22], [4.5, .5]]) { g.beginPath(); for (let k = j; k <= j + 4; k++) g.lineTo(b[k][0], b[k][1]); g.lineWidth = sirka; g.strokeStyle = `rgba(${f[0]},${a * f[1]})`; g.stroke(); }
+    }
+    g.lineCap = 'round'; g.globalCompositeOperation = 'source-over'; // jadro má presnú farbu z Resolume, nemieša sa s červenou
+    for (let j = 0; j <= N; j++) { const f = farba(j); if (f) { g.fillStyle = `rgba(${f[0]},${f[1]})`; g.fillRect(Math.round(b[j][0] - 1), Math.round(b[j][1] - 1), 2, 2); } }
+    g.globalCompositeOperation = 'lighter';
+  }
   const pokojne = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const vratene = Array(TRUBIC).fill(0); let minule = 0;
   function snimka(cas) {
@@ -167,6 +184,7 @@
       if (u) for (let j = 0; j <= N; j += 1) { const w = Math.max(0, Math.sin(cas / 260 - j * .16 + i)) ** 6 * h; if (w > .08) { g.fillStyle = `rgba(255,150,110,${w * .8})`; g.fillRect(Math.round(b[j][0] - .5), Math.round(b[j][1] - .5), 1, 1); } }
       for (let j = 0; j <= N; j++) if (biele[j]) { let k = j; while (k < N && biele[k + 1]) k++; ciara(j, k, 7, f(.4)); ciara(j, k, 3.4, 'rgba(255,200,180,.35)'); for (let q = j; q <= k; q++) { g.fillStyle = `rgba(255,255,255,${biele[q]})`; g.fillRect(Math.round(b[q][0] - 1), Math.round(b[q][1] - 1), 2, 2); } j = k; }
     });
+    if (cas - pixelyCas < 2000) hadice.forEach(kresliPixely); // Resolume mlčí 2 s: ostane len vlastný obraz
     for (let i = iskry.length - 1; i >= 0; i--) { const p = iskry[i]; p.z -= dt * .75; if (p.z <= 0) { iskry.splice(i, 1); continue; } p.vy += H * .16 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.fillStyle = `rgba(255,${Math.round(60 + 195 * p.z)},${Math.round(30 + 225 * p.z * p.z)},${p.z})`; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
     if (iskry.length > 1500) iskry.splice(0, iskry.length - 1500);
   }

@@ -51,6 +51,17 @@ For a show use `npm run show`. It starts again after a crash. Set `SHOW_CODE` in
 
 Make CHASE 250 ms long: the picture waits that long for the light to cross the tube. The first music start sets the show LIVE. After that, PAUSE on /admin wins.
 
+### Resolume on the branches
+
+The 8 branches of the big screen are 8 strips of 16 RGB pixels. Black is transparent, so without a clip the picture stays as it is.
+
+1. Fixture: 16 pixels in a line, RGB, 48 channels. Pixel 1 is at the stage, pixel 16 at the tip.
+2. A Lumiverse of its own, 8 fixtures, branch 1 (left) to 8. Start channels 1, 49, 97, 145, 193, 241, 289, 337.
+3. Target: the computer with `server/` (127.0.0.1 on the same Mac), Subnet 0, Universe 0.
+4. In the composition put the 8 strips straight above the 8 tubes. A line moving up then leaves the tube and goes on in the branch.
+
+/admin shows Art-Net frames per second. The page draws a tap by itself too, so leave the branch part of CHASE and HOLD black, or a tap shows twice.
+
 Same code, two ways to run it:
 
 | | Live demo, public server | Real thing, no internet |

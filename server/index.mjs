@@ -28,15 +28,15 @@ const file = (name) => { const f = createWriteStream(join(DIR, name), { flags: '
 const logEvent = file('events.jsonl'), logMetric = file('metrics.jsonl'), logClient = file('clients.jsonl');
 
 // ---------- light and game ----------
-const pixels = new Set();
+const pixels = new Set(), screens = new Set(); // portfolio site, big screen of demo/
 let frameNo = 0, drawn = null;
 function onFrame(rgb) {
   const head = Buffer.alloc(4); head.writeUInt32LE(++frameNo);
   const msg = Buffer.concat([head, rgb]);
-  for (const ws of pixels) if (ws.bufferedAmount < 4000) ws.send(msg); // slow browser skips frames
+  for (const ws of [...pixels, ...screens]) if (ws.bufferedAmount < 4000) ws.send(msg); // slow browser skips frames
 }
 const light = FAKE ? createFakeLight(onFrame) : createResolume(RESOLUME);
-const artnet = FAKE ? light.stats : listenArtNet({ host: env.ARTNET_HOST || '0.0.0.0', universe: +(env.ARTNET_UNIVERSE || 0) }, onFrame);
+const artnet = FAKE ? light.stats : listenArtNet({ host: env.ARTNET_HOST || (RESOLUME === '127.0.0.1' ? RESOLUME : '0.0.0.0'), universe: +(env.ARTNET_UNIVERSE || 0) }, onFrame);
 const game = new Game({
   state: FAKE ? 'live' : 'paused',
   onTrigger: (b, slot) => light.trigger(b, slot),
@@ -152,12 +152,12 @@ function onPhone(ws) {
   ws.on('error', () => {}); ws.on('close', () => local.delete(ws));
 }
 // The big screen of demo/ tells us each note, so Resolume plays along.
-const room = createRoom(), screen = { on: 0, people: 0, music: false };
+const room = createRoom(), screen = { people: 0, music: false };
 setInterval(() => room.beat(), 4000);
 let started = false;
 function onScreen(ws) {
   const held = Array(9).fill(0); // so a closed page leaves no light on
-  screen.on++;
+  screens.add(ws);
   ws.on('message', (raw) => {
     const m = parse(raw);
     if (m?.t === 'stav') {
@@ -170,7 +170,7 @@ function onScreen(ws) {
     }
   });
   ws.on('error', () => {});
-  ws.on('close', () => { held.forEach((n, slot) => { while (n-- > 0) game.tone(slot, false); }); if (!--screen.on) { screen.people = 0; screen.music = false; } });
+  ws.on('close', () => { held.forEach((n, slot) => { while (n-- > 0) game.tone(slot, false); }); screens.delete(ws); if (!screens.size) { screen.people = 0; screen.music = false; } });
 }
 function onSite(ws) {
   pixels.add(ws);
@@ -191,7 +191,7 @@ setInterval(() => {
     rtt50: Math.max(0, ...reports.map((r) => r.rtt50)), rtt95: Math.max(0, ...reports.map((r) => r.rtt95)), // the worst phone
     relay: relay.ok, relayReconnects: relay.reconnects,
     artnet: artnet.on, artnetFps: artnet.frames - before.frames, artnetAge: artnet.last ? now - artnet.last : null, universes: artnet.universes,
-    site: pixels.size, siteDraw: drawn, screen: { ...screen }, roomPhones: room.phones.size,
+    site: pixels.size, siteDraw: drawn, screen: { on: screens.size, ...screen }, roomPhones: room.phones.size,
   };
   before = { ...c, frames: artnet.frames };
   logMetric(metrics); broadcastState();

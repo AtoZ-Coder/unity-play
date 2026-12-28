@@ -199,6 +199,8 @@ Big screen to server, `/screen`:
 | `{"t":"hudba","bpm":100}` | tempo and resync |
 | `{"t":"stav","ludia":12,"hra":true}` | numbers for /admin, first `hra:true` sets LIVE |
 
+Back to the big screen: the same binary light data as `/pixels` (section 3), up to 40 times per second.
+
 `/screen`, `/room?r=p`, `/admin` and `/pixels` are open only to the server's own computer and to `RESOLUME_HOST`.
 
 ## 5. Backend

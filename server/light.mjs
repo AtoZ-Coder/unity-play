@@ -33,7 +33,7 @@ export function createResolume(host) {
 // Calls onFrame(384 bytes) for each Art-Net frame of the chosen universe.
 export function listenArtNet({ host, universe }, onFrame) {
   const stats = { on: false, frames: 0, last: 0, universes: [] };
-  const udp = dgram.createSocket('udp4');
+  const udp = dgram.createSocket({ type: 'udp4', reuseAddr: true }); // Resolume on the same computer may hold the port too
   udp.on('message', (m, from) => {
     if (m.length < 18 || m.toString('latin1', 0, 8) !== 'Art-Net\0' || m.readUInt16LE(8) !== 0x5000) return;
     const u = m.readUInt16LE(14);
