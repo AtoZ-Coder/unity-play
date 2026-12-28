@@ -6,12 +6,12 @@ export const PIXELS = 16, FRAME = SLOTS * PIXELS * 3; // 384 bytes: column by co
 
 const pad = (s) => { const b = Buffer.from(`${s}\0`); return Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); };
 const float = (x) => { const b = Buffer.alloc(4); b.writeFloatBE(x); return b; };
-export function oscMessage(address, value) {
+function oscMessage(address, value) {
   const v = Buffer.alloc(4); v.writeInt32BE(value);
   return Buffer.concat([pad(address), pad(',i'), v]);
 }
-export const oscFloat = (address, value) => Buffer.concat([pad(address), pad(',f'), float(value)]); // 0..1
-export const oscAbsolute = (address, value) => Buffer.concat([pad(address), pad(',sf'), pad('a'), float(value)]); // real units, for example BPM
+const oscFloat = (address, value) => Buffer.concat([pad(address), pad(',f'), float(value)]); // 0..1
+const oscAbsolute = (address, value) => Buffer.concat([pad(address), pad(',sf'), pad('a'), float(value)]); // real units, for example BPM
 
 export function createResolume(host) {
   const udp = dgram.createSocket('udp4');
