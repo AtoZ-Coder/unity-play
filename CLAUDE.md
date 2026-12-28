@@ -22,6 +22,7 @@ A live demo of UNITY, our master's project (not the game engine), in the school 
 ## What works
 
 - One real phone on mobile data, through the relay, to the MacBook. Round trip 144 to 187 ms, slow presses up to 363 ms. The limit we set: 95 % of presses reach the light in under 300 ms.
+- The whole control path with the real Resolume: phone, relay, MacBook, OSC, clips start.
 - 34 taps per second from one phone, all counted.
 - 50 simulated phones on one computer: every message answered, Resolume gets at most 32 clip starts per second plus WAVE.
 - Phones return by themselves after a server restart and keep their colour.
