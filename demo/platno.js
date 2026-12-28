@@ -15,29 +15,30 @@
 
   // ---------- Server s Resolume ----------
   //   { t:"ton", trubica:1..8, on:true|false, v:-3..3 }   začiatok a koniec tónu
-  //   { t:"v", trubica, v }                               gombík sa posunul počas držania
+  //   { t:"v", trubica, v }                               gombík sa posunul počas držania, alebo sa po pustení vracia do stredu
   //   { t:"hudba", bpm }                                  začiatok každého kola hudby
   //   { t:"stav", ludia, hra }                            počet ľudí a či hrá hudba
   let svetlo = null;
   const svetlu = (m) => { if (svetlo && svetlo.readyState === 1) svetlo.send(JSON.stringify(m)); };
   const posliStav = () => svetlu({ t: 'stav', ludia: ludia.size, hra: !!zvuk });
-  if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8080'}/screen`); svetlo.onopen = posliStav; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
+  if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8090'}/screen`); svetlo.onopen = posliStav; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
 
   // ---------- Ľudia a tóny ----------
   const ludia = new Map(); // id -> { trubica, videny, ton }
   const tony = [];         // { trubica, v, od, do (null = drží), zvuk, obnovene }
-  const kolky = Array(TRUBIC).fill(0);
+  const kolky = Array(TRUBIC).fill(0), vratit = Array(TRUBIC).fill(false); // vratit = ovládač v Resolume ešte nie je v strede
   let zvuk = null, spojene = false;
   const teraz = () => performance.now();
   function zahraj(trubica, v = 0) {
     const naraz = tony.filter((x) => x.do === null).length + 1;
     const t = { trubica, v, od: teraz(), do: null, obnovene: teraz(), zvuk: zvuk ? zvuk.ton(trubica, kolky[trubica]++, naraz, v) : null };
+    if (v) vratit[trubica] = true;
     svetlu({ t: 'ton', trubica: trubica + 1, on: true, v });
     tony.push(t); if (tony.length > 400) tony.splice(0, tony.length - 400);
     return t;
   }
   function pusti(t) { if (!t || t.do !== null) return; t.do = teraz(); if (t.zvuk) t.zvuk.pusti(); svetlu({ t: 'ton', trubica: t.trubica + 1, on: false }); }
-  function posun(t, v) { t.v = v; if (t.zvuk) t.zvuk.posun(v); svetlu({ t: 'v', trubica: t.trubica + 1, v }); }
+  function posun(t, v) { t.v = v; vratit[t.trubica] = true; if (t.zvuk) t.zvuk.posun(v); svetlu({ t: 'v', trubica: t.trubica + 1, v }); }
 
   function pocet() {
     $('n').textContent = ludia.size; $('kolko').textContent = spojene ? T.ludi(ludia.size) : T.bez;
@@ -135,13 +136,18 @@
     return [Math.max(0, (cas - koniec) / dlzka), hlava];
   }
   const pokojne = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let minule = 0;
+  const vratene = Array(TRUBIC).fill(0); let minule = 0;
   function snimka(cas) {
     requestAnimationFrame(snimka);
     const dt = Math.min(.05, (cas - minule) / 1000); minule = cas;
     while (tony.length && tony[0].do !== null && cas - tony[0].do > HORE + VSTUP + 400) tony.shift();
     const u = zvuk ? zvuk.urovne() : null;
-    for (let i = 0; i < TRUBIC; i++) { const ciel = (tony.findLast((t) => t.trubica === i)?.v ?? 0) / 3; ohyb[i] += (ciel - ohyb[i]) * Math.min(1, dt * 12); }
+    for (let i = 0; i < TRUBIC; i++) {
+      const drzany = tony.findLast((t) => t.trubica === i && t.do === null);
+      ohyb[i] += ((drzany ? drzany.v / 3 : 0) - ohyb[i]) * (1 - Math.exp(-dt * (drzany ? 12 : 2.5))); // späť do stredu rovnako pomaly ako krúžok na mobile
+      if (drzany || !vratit[i] || cas - vratene[i] < 33) continue;
+      vratene[i] = cas; vratit[i] = Math.abs(ohyb[i]) >= .01; svetlu({ t: 'v', trubica: i + 1, v: vratit[i] ? ohyb[i] * 3 : 0 });
+    }
     ohni();
     for (let i = 0; i < TRUBIC; i++) { // hudba hýbe svetlom, aj keď nikto nehrá; bez hudby pomaly dýcha
       const ciel = u ? u[i] : .22 + .12 * Math.sin(cas / 1400 + i * .8); hladina[i] += (ciel - hladina[i]) * (ciel > hladina[i] ? .5 : .12);

@@ -27,7 +27,7 @@ npm install
 npm run fake
 ```
 
-Buttons: http://localhost:8080/ Statistics: http://localhost:8080/admin
+Buttons: http://localhost:8090/ Statistics: http://localhost:8090/admin
 
 ## With Resolume
 
@@ -46,7 +46,7 @@ For a show use `npm run show`. It starts again after a crash. Set `SHOW_CODE` in
 |---|---|---|
 | tap | short note | clip 1, CHASE |
 | hold | long note | clip 3, HOLD, 250 ms later. Loops until the last finger is up, then the layer is cleared |
-| scroll up or down | 7 steps, always in tune | layer dashboard, link 1, from 0 to 1. Link it to anything |
+| scroll up or down | 7 steps, always in tune | layer dashboard, link 1, from 0 to 1, middle 0.5. Link it to anything. Let go: the ring, the branch and the knob glide back to the middle in about 1.5 s |
 | music starts and every loop | | composition tempo 100 BPM and resync, so clips in BPM sync stay in time |
 
 Make CHASE 250 ms long: the picture waits that long for the light to cross the tube. The first music start sets the show LIVE. After that, PAUSE on /admin wins.
@@ -56,7 +56,7 @@ Same code, two ways to run it:
 | | Live demo, public server | Real thing, no internet |
 |---|---|---|
 | Phones | own mobile data | our Wi-Fi |
-| Big screen, in Chrome | https://atoz-coder.github.io/unity-play/demo/?live=1, allow local network access if Chrome asks | http://localhost:8080/demo/ or the address of the Pi |
+| Big screen, in Chrome | https://atoz-coder.github.io/unity-play/demo/?live=1, allow local network access if Chrome asks | http://localhost:8090/demo/ or the address of the Pi |
 | Between them | public MQTT server | `server/` |
 | Lights | `npm start` on the same MacBook | `server/` |
 

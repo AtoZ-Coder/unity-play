@@ -45,7 +45,7 @@ Not tested: many real phones at once, iPhone and Android side by side, tubes, li
 
 - Work on a branch. Every push to `main` goes live on the real page.
 - Changed a message? Change `index.html`, `server/`, `server/loadtest.mjs` and the spec together. An old page does not work with a new server.
-- Before you push: `cd server && npm test`. For the page: `npm run fake`, then http://localhost:8080 and /admin.
+- Before you push: `cd server && npm test`. For the page: `npm run fake`, then http://localhost:8090 and /admin.
 - Never commit `server/.env`. You do not need Adam's key, fake mode runs without it.
 - `relay/` changes go online only when Adam runs `npm run deploy` there.
 

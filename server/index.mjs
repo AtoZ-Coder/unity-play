@@ -12,7 +12,7 @@ import { createFakeLight, createResolume, listenArtNet } from './light.mjs';
 import { createRoom } from './room.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), env = process.env, FAKE = process.argv.includes('--fake');
-const PORT = +(env.PORT || 8080);
+const PORT = +(env.PORT || 8090); // not 8080, that is the web server of Resolume
 const CODE = env.SHOW_CODE || Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
 const PAGE = `https://atoz-coder.github.io/unity-play/?s=${CODE}`;
 const SITE_ORIGIN = 'https://amatkk.github.io', SCREEN_ORIGINS = [SITE_ORIGIN, 'https://atoz-coder.github.io'];

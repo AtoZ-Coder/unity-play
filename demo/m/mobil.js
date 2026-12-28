@@ -26,13 +26,21 @@
   }
   function som() { if (sp && !document.hidden) sp.posli({ t: 'som', id: id }); }
 
-  // ---------- Posúvanie: krúžok ide za prstom a po pustení skočí na najbližší zo 7 stupňov ----------
-  var v = 0, poslane = 0, brzda = null, draha = 0, y0 = null, v0 = 0;
+  // ---------- Posúvanie: krúžok ide za prstom (7 stupňov) a po pustení sa pomaly vráti do stredu ----------
+  var v = 0, poslane = 0, brzda = null, draha = 0, y0 = null, v0 = 0, poloha = 0, navrat = 0;
   function posunNa(x) {
-    x = Math.max(-3, Math.min(3, x));
+    poloha = x = Math.max(-3, Math.min(3, x));
     var px = -x / 3 * draha; $('hadica').style.transform = 'translateY(' + px + 'px)'; $('slovo').style.transform = 'translate(-50%,-50%) translateY(' + px + 'px)';
     if (Math.round(x) === v) return;
     v = Math.round(x); if (!brzda) posliPosun(); // najviac 16 správ za sekundu, posledná poloha sa nestratí
+  }
+  function vratSa() {
+    cancelAnimationFrame(navrat); var minule = 0;
+    navrat = requestAnimationFrame(function krok(cas) {
+      if (drzi || !poloha) return;
+      var dalej = minule ? poloha * Math.exp((minule - cas) / 400) : poloha; minule = cas; // 400 ms = rýchlosť návratu, v strede je asi za 1,5 s
+      posunNa(Math.abs(dalej) < 0.01 ? 0 : dalej); navrat = requestAnimationFrame(krok);
+    });
   }
   function posliPosun() {
     brzda = null; if (!drzi || v === poslane || !ide()) return;
@@ -48,21 +56,21 @@
     if (!ide()) return; // tóny sa neodkladajú na neskôr
     ton(); clearInterval(opakuj); opakuj = setInterval(ton, 1000);
   }
-  function pust() { if (!drzi) return; drzi = false; y0 = null; posunNa(v); clearInterval(opakuj); if (sp) sp.posli({ t: 'off', id: id }); popis(); }
+  function pust() { if (!drzi) return; drzi = false; y0 = null; vratSa(); clearInterval(opakuj); if (sp) sp.posli({ t: 'off', id: id }); popis(); }
   var g = $('gombik'), prsty = {}, hybe = null; // hybe = prst, ktorý posúva
   function ziadny() { for (var p in prsty) return false; return true; }
   function pustPrst(e) { delete prsty[e.pointerId]; if (ziadny()) pust(); }
   if (window.PointerEvent) {
-    g.addEventListener('pointerdown', function (e) { if (e.button) return; if (ziadny()) { y0 = e.clientY; v0 = v; hybe = e.pointerId; } prsty[e.pointerId] = 1; stlac(); });
+    g.addEventListener('pointerdown', function (e) { if (e.button) return; if (ziadny()) { y0 = e.clientY; v0 = poloha; hybe = e.pointerId; } prsty[e.pointerId] = 1; stlac(); });
     window.addEventListener('pointermove', function (e) { if (e.pointerId === hybe && prsty[hybe]) prstNa(e.clientY); });
     window.addEventListener('pointerup', pustPrst); window.addEventListener('pointercancel', pustPrst);
   } else {
-    g.addEventListener('touchstart', function (e) { e.preventDefault(); if (y0 === null) { y0 = e.touches[0].clientY; v0 = v; } stlac(); }, { passive: false });
+    g.addEventListener('touchstart', function (e) { e.preventDefault(); if (y0 === null) { y0 = e.touches[0].clientY; v0 = poloha; } stlac(); }, { passive: false });
     window.addEventListener('touchmove', function (e) { prstNa(e.touches[0].clientY); });
     window.addEventListener('touchend', function (e) { if (!e.touches.length) pust(); }); window.addEventListener('touchcancel', pust);
     g.addEventListener('mousedown', stlac); window.addEventListener('mouseup', pust);
   }
-  g.addEventListener('keydown', function (e) { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); posunNa(v + (e.key === 'ArrowUp' ? 1 : -1)); } if ((e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); if (!e.repeat) stlac(); } });
+  g.addEventListener('keydown', function (e) { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); posunNa(v + (e.key === 'ArrowUp' ? 1 : -1)); if (!drzi) vratSa(); } if ((e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); if (!e.repeat) stlac(); } });
   g.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); pust(); } });
   // čítačka obrazovky posiela len „click“ bez dotyku: zahrá krátky tón
   g.addEventListener('click', function (e) { if (e.detail === 0 && !drzi) { stlac(); setTimeout(pust, 150); } });
@@ -85,7 +93,7 @@
     for (i = 0; i <= 26; i++) { u = i / 26; b.push([kraj + (cx + R - kraj) * u * u * (3 - 2 * u) + Math.sin(u * cy / 46) * 4 * (1 - u), -30 + (cy + 30) * u]); }
     for (i = 1; i <= 72; i++) { a = i / 72 * Math.PI * 2; r = R - Math.sin(a / 2) * R * 0.04; b.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
     for (i = 1; i <= 26; i++) { u = i / 26; b.push([cx + R + (kraj - cx - R) * u * u * (3 - 2 * u) + Math.sin(u * cy / 46) * 4 * u, cy + (H - cy + 30) * u]); }
-    box.style.top = -draha + 'px'; posunNa(v); box.textContent = '';
+    box.style.top = -draha + 'px'; posunNa(poloha); box.textContent = '';
     [['74,30,24', 0, '255,150,125', 0.12], ['232,57,31', 1, '255,170,150', 0.9], ['255,255,255', 0.5, '255,255,255', 1]].forEach(function (v) {
       var c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
       g.scale(dpr, dpr); g.lineCap = g.lineJoin = 'round';

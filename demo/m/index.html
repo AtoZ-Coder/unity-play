@@ -13,9 +13,7 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;color:#fff;overflow:hidden;font:300 19px/1.35 Barlow,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;touch-action:none;overscroll-behavior:none}
 /* Hadica sa nakreslí raz (tmavá, červená, biela). Pri ťuknutí sa mení už len priehľadnosť, takže to stíha aj slabý mobil. */
-#hadica{position:fixed;top:0;left:0;transition:opacity .3s,transform .15s;will-change:transform}
-#slovo{transition:transform .15s}
-.hra #hadica,.hra #slovo{transition:none}
+#hadica{position:fixed;top:0;left:0;transition:opacity .3s;will-change:transform}
 #hadica canvas{position:absolute;top:0;left:0;opacity:0;transition:opacity .7s}
 #hadica canvas:first-child{opacity:1}
 .hra #hadica canvas{opacity:1;transition-duration:.05s}
@@ -37,6 +35,6 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;font:300 19px/1
 <button id="gombik" type="button"><span id="pocet"></span><span id="slovo" role="status"></span><span id="rada"></span></button>
 <noscript><p style="position:fixed;top:20px;left:20px">Zapni v prehliadači JavaScript.</p></noscript>
 <script src="../spojenie.js?v=b9f98bf0"></script>
-<script src="mobil.js?v=62ff01e2"></script>
+<script src="mobil.js?v=d8349f2a"></script>
 </body>
 </html>

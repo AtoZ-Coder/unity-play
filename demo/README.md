@@ -8,7 +8,7 @@ Pôvodne kópia priečinka `unity/` z repa `AmatKk/festival-portfolio`. Tu má n
 2. Ľudia naskenujú QR kód. Na verejnom serveri im stačí hocijaká Wi-Fi alebo dáta, na našom serveri musia byť v jeho Wi-Fi.
 3. Ťuknutie = krátky tón, držanie = ťahavý tón, posúvanie gombíka hore a dole = vyššie a nižšie. Jednoduchá hudba hrá aj vtedy, keď nie je pripojený nikto, a s ľuďmi pribúdajú vrstvy.
 
-Skúška bez mobilu: klávesy **1–8** (ťuknúť alebo držať). Lokálne: `cd server && npm install && npm run fake`, potom `http://localhost:8080/demo/`.
+Skúška bez mobilu: klávesy **1–8** (ťuknúť alebo držať). Lokálne: `cd server && npm install && npm run fake`, potom `http://localhost:8090/demo/`.
 
 | Súbor | Čo robí |
 |---|---|

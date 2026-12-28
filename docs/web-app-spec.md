@@ -107,7 +107,7 @@ Connect only after the click, never on page load. Chrome shows a permission ques
 The columns start at the bottom edge of the picture. The real tubes lie on the floor below the screen, so the light looks continuous.
 
 ### Light data
-WebSocket `ws://localhost:8080/pixels`:
+WebSocket `ws://localhost:8090/pixels`:
 
 - text message: JSON, for example `{"t":"state","state":"live","players":12,"url":"<address for the QR code>"}`
 - binary message: 4 bytes frame number (unsigned, little endian), then 384 bytes of colour
@@ -218,7 +218,7 @@ Cloudflare Worker with one Durable Object per show code.
 - A code without a MacBook: answers `paused`. A new show gets a new code, so old links only wait.
 
 ### UNITY server
-One Node.js program on the MacBook, port 8080.
+One Node.js program on the MacBook, port 8090.
 
 | Address | For | Open to |
 |---|---|---|
@@ -269,10 +269,10 @@ npm install
 npm run fake
 ```
 
-- `http://localhost:8080/` is your page. Edit `index.html`, reload.
-- `http://localhost:8080/admin` has LIVE, PAUSE PHONES and the numbers.
-- `ws://localhost:8080/pixels` sends a moving line of light for demo mode.
-- On your phone: open `http://<address of your computer>:8080/` in the same Wi-Fi.
+- `http://localhost:8090/` is your page. Edit `index.html`, reload.
+- `http://localhost:8090/admin` has LIVE, PAUSE PHONES and the numbers.
+- `ws://localhost:8090/pixels` sends a moving line of light for demo mode.
+- On your phone: open `http://<address of your computer>:8090/` in the same Wi-Fi.
 
 ## 7. Done when
 
