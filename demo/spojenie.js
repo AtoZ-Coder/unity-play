@@ -1,6 +1,6 @@
 // SPOJENIE medzi mobilmi a plátnom. Bez knižníc a v starej syntaxi (ES2015), aby to bežalo aj na starších telefónoch.
-// Dočasne ide cez verejný MQTT server (len na skúšky, bez záruky). Na klauzúrach ho má nahradiť Adamov relay:
-// stačí vymeniť vnútro tohto súboru, správy ostávajú rovnaké.
+// Stránka z internetu (https, GitHub Pages) ide cez verejný MQTT server, bez záruky.
+// Stránka z nášho servera (http, MacBook alebo Raspberry Pi) ide rovno naň, bez internetu. Správy sú rovnaké.
 //   unitySpojenie({ kod, plato, sprava(m), stav(spojene) }) -> { posli(m), kod }
 //   kod: 1. znak = poradie servera v zozname, zvyšok = miestnosť (je v QR kóde)
 (function () {
@@ -13,7 +13,30 @@
   function text(s) { var b = [s.length >> 8, s.length & 255]; for (var i = 0; i < s.length; i++) b.push(s.charCodeAt(i) & 127); return b; }
   function paket(typ, telo) { var d = telo.length, h = [typ]; do { var x = d % 128; d = (d - x) / 128; h.push(d ? x | 128 : x); } while (d); return new Uint8Array(h.concat(telo)); }
 
+  function miestne(o) {
+    var ws = null, hotove = false, pokus = 0, API = { kod: '0UNITY', posli: function (m) {
+      if (!hotove || ws.readyState !== 1) return false;
+      ws.send(JSON.stringify(m)); return true;
+    } };
+    function pripoj() {
+      var moj = ws = new WebSocket('ws://' + location.host + '/room?r=' + (o.plato ? 'p' : 'm')), zavrete = false, cas = setTimeout(koniec, 4000);
+      function koniec() {
+        if (zavrete) return; zavrete = true; clearTimeout(cas);
+        var bolo = hotove; hotove = false; if (bolo) o.stav(false);
+        try { moj.close(); } catch (e) { /* už je zavretý */ }
+        setTimeout(pripoj, Math.min(4000, 300 * Math.pow(1.7, pokus++)) + Math.random() * 300);
+      }
+      function zije() { clearTimeout(cas); cas = setTimeout(koniec, 10000); } // server sa ozve každé 4 s, ticho = mŕtve spojenie
+      moj.onopen = function () { if (zavrete) return; zije(); hotove = true; pokus = 0; o.stav(true); };
+      moj.onclose = moj.onerror = koniec;
+      moj.onmessage = function (e) { if (zavrete) return; zije(); var m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m && m.t) o.sprava(m); };
+    }
+    setTimeout(pripoj, 0);
+    return API;
+  }
+
   window.unitySpojenie = function (o) {
+    if (location.protocol === 'http:') return miestne(o);
     var kod = o.kod, ws = null, hotove = false, pokus = 0, ping = null, server = kod ? +kod.charAt(0) || 0 : 0, izba = kod ? kod.slice(1) : nahodne(5), pevny = !!kod;
     if (server >= SERVERY.length) server = 0;
     var API = { kod: '', posli: function (m) {

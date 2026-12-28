@@ -17,7 +17,9 @@ A live demo of UNITY, our master's project (not the game engine), in the school 
 | Rules run on the MacBook, not on the phone | One phone must not flood Resolume or drown out the others. |
 | A small program instead of a Resolume plugin | A Lumiverse sends only to an IP address, and we found no way for a plugin to change it. |
 | Taps leave in half-second bundles | Protects the free daily limit of the relay. The first tap still goes at once. |
-| Final version on site: not on the free Cloudflare plan | Paid plan or own server, with local Wi-Fi as backup. |
+| Live demo: `demo/` over the public MQTT server | Good enough for a demo, no daily limit of ours. No guarantee. |
+| Final version on site: Raspberry Pi and our own router | No internet needed. `docs/raspberry-pi.md`. |
+| Resolume lights the tubes, `demo/` only sends notes | Same reason as the first row. |
 
 ## What works
 

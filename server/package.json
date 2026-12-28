@@ -2,7 +2,7 @@
   "name": "unity-server",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.9" },
+  "engines": { "node": ">=18" },
   "scripts": {
     "start": "node --env-file-if-exists=.env index.mjs",
     "show": "until node --env-file-if-exists=.env index.mjs; do echo 'Crashed, starting again'; sleep 1; done",

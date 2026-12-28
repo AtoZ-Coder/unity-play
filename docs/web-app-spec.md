@@ -186,6 +186,21 @@ States: `live`, `paused`, `auto`. In `auto` the show runs without phones, show i
 - MacBook not connected to the relay: the relay sends `state` = `paused`. Show it as paused, not as an error.
 - Never store presses while offline. Drop them.
 
+### Demo with music (`demo/`)
+
+Separate messages, same server. Phone and big screen: table at the top of `demo/m/mobil.js`. `v` is the position of the button, -3 to 3. Transport: public MQTT from https, `/room?r=m` (phone) and `/room?r=p` (screen) from http.
+
+Big screen to server, `/screen`:
+
+| Message | Server does |
+|---|---|
+| `{"t":"ton","trubica":3,"on":true,"v":0}` | CHASE on layer 3, HOLD after 250 ms. `on:false` clears HOLD when nobody else holds |
+| `{"t":"v","trubica":3,"v":2}` | layer 3 dashboard link 1 = (v + 3) / 6 |
+| `{"t":"hudba","bpm":100}` | tempo and resync |
+| `{"t":"stav","ludia":12,"hra":true}` | numbers for /admin, first `hra:true` sets LIVE |
+
+`/screen`, `/room?r=p`, `/admin` and `/pixels` are open only to the server's own computer and to `RESOLUME_HOST`.
+
 ## 5. Backend
 
 Adam's part. It is here so you know what stands behind the page, and so either of us is able to build it.

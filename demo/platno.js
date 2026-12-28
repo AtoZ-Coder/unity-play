@@ -1,35 +1,48 @@
-// PLÁTNO: QR kód, hudba, obraz v pixeloch a dáta pre 8 Astier pod plátnom.
-// Adresa:  ?live=1  posiela farby do Adamovho programu na tomto počítači (popis pri „Astery“ dole).
+// PLÁTNO: QR kód, hudba, obraz v pixeloch a správy pre Adamov server, ktorý spúšťa klipy v Resolume.
+// Zo servera (http://…/demo/) sa pripojí sám. Z GitHub Pages treba ?live=1 a server na tomto istom počítači.
 // Skúška bez mobilu: klávesy 1–8 hrajú na trubiciach (ťuknúť alebo držať).
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search);
-  const LIVE = Q.get('live') === '1', TRUBIC = 8, MAX_LUDI = 100;
+  const MIESTNE = location.protocol === 'http:', LIVE = MIESTNE || Q.get('live') === '1', TRUBIC = 8, MAX_LUDI = 100;
   let jazyk = Q.get('lang'); try { jazyk = jazyk || localStorage.getItem('festival-lang'); } catch { /* ide aj bez */ }
   const SK = jazyk ? jazyk === 'sk' : /^(sk|cs)/i.test(navigator.language || '');
   const T = SK
-    ? { spust: 'Spustiť hudbu', nacitavam: 'Načítavam hudbu', znova: 'Hudba sa nenačítala, skúsiť znova', vyzva: 'Naskenuj a hraj', spat: 'Späť na portfólio', ludi: (n) => (n === 1 ? 'človek hrá s nami' : n > 1 && n < 5 ? 'ľudia hrajú s nami' : 'ľudí hrá s nami'), bez: 'Spájam sa s mobilmi' }
-    : { spust: 'Start the music', nacitavam: 'Loading the music', znova: 'The music did not load, try again', vyzva: 'Scan and play', spat: 'Back to the portfolio', ludi: (n) => (n === 1 ? 'person is playing' : 'people are playing'), bez: 'Connecting to phones' };
+    ? { spust: 'Spustiť hudbu', nacitavam: 'Načítavam hudbu', znova: 'Hudba sa nenačítala, skúsiť znova', vyzva: 'Naskenuj a hraj', wifi: 'Pripoj sa na Wi-Fi ', spat: 'Späť na portfólio', ludi: (n) => (n === 1 ? 'človek hrá s nami' : n > 1 && n < 5 ? 'ľudia hrajú s nami' : 'ľudí hrá s nami'), bez: 'Spájam sa s mobilmi' }
+    : { spust: 'Start the music', nacitavam: 'Loading the music', znova: 'The music did not load, try again', vyzva: 'Scan and play', wifi: 'Join the Wi-Fi ', spat: 'Back to the portfolio', ludi: (n) => (n === 1 ? 'person is playing' : 'people are playing'), bez: 'Connecting to phones' };
   document.documentElement.lang = SK ? 'sk' : 'en';
   $('spust').textContent = T.spust; $('vyzva').textContent = T.vyzva; $('spat').textContent = T.spat; $('kolko').textContent = T.bez;
 
+  // ---------- Server s Resolume ----------
+  //   { t:"ton", trubica:1..8, on:true|false, v:-3..3 }   začiatok a koniec tónu
+  //   { t:"v", trubica, v }                               gombík sa posunul počas držania
+  //   { t:"hudba", bpm }                                  začiatok každého kola hudby
+  //   { t:"stav", ludia, hra }                            počet ľudí a či hrá hudba
+  let svetlo = null;
+  const svetlu = (m) => { if (svetlo && svetlo.readyState === 1) svetlo.send(JSON.stringify(m)); };
+  const posliStav = () => svetlu({ t: 'stav', ludia: ludia.size, hra: !!zvuk });
+  if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8080'}/screen`); svetlo.onopen = posliStav; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
+
   // ---------- Ľudia a tóny ----------
   const ludia = new Map(); // id -> { trubica, videny, ton }
-  const tony = [];         // { trubica, od, do (null = drží), pusti, obnovene, drzi }
+  const tony = [];         // { trubica, v, od, do (null = drží), zvuk, obnovene }
   const kolky = Array(TRUBIC).fill(0);
   let zvuk = null, spojene = false;
   const teraz = () => performance.now();
-  function zahraj(trubica) {
+  function zahraj(trubica, v = 0) {
     const naraz = tony.filter((x) => x.do === null).length + 1;
-    const t = { trubica, od: teraz(), do: null, obnovene: teraz(), pusti: zvuk ? zvuk.ton(trubica, kolky[trubica]++, naraz) : null };
+    const t = { trubica, v, od: teraz(), do: null, obnovene: teraz(), zvuk: zvuk ? zvuk.ton(trubica, kolky[trubica]++, naraz, v) : null };
+    svetlu({ t: 'ton', trubica: trubica + 1, on: true, v });
     tony.push(t); if (tony.length > 400) tony.splice(0, tony.length - 400);
     return t;
   }
-  function pusti(t) { if (!t || t.do !== null) return; t.do = teraz(); if (t.pusti) t.pusti(); }
+  function pusti(t) { if (!t || t.do !== null) return; t.do = teraz(); if (t.zvuk) t.zvuk.pusti(); svetlu({ t: 'ton', trubica: t.trubica + 1, on: false }); }
+  function posun(t, v) { t.v = v; if (t.zvuk) t.zvuk.posun(v); svetlu({ t: 'v', trubica: t.trubica + 1, v }); }
 
   function pocet() {
     $('n').textContent = ludia.size; $('kolko').textContent = spojene ? T.ludi(ludia.size) : T.bez;
     if (zvuk) zvuk.pocet(ludia.size);
+    posliStav();
   }
   function sprava(m) { // z mobilu, cudzí vstup: všetko sa kontroluje
     if (typeof m.id !== 'string' || !/^[a-z0-9]{8,24}$/i.test(m.id)) return;
@@ -44,9 +57,11 @@
     c.videny = teraz();
     if (m.t === 'som') sp.posli({ t: 'vitaj', id: m.id, trubica: c.trubica + 1, ludi: ludia.size });
     else if (m.t === 'on') {
-      if (c.ton && c.ton.do === null && c.k === m.k) { c.ton.obnovene = teraz(); return; } // stále drží
+      const v = Math.max(-3, Math.min(3, Math.round(+m.v) || 0)), drzi = c.ton && c.ton.do === null && c.k === m.k; // to isté číslo stlačenia = stále drží
+      if (drzi) { c.ton.obnovene = teraz(); if (c.ton.v === v) return; }
       c.zetony = Math.min(12, c.zetony + (teraz() - c.cas) / 1000 * 12); c.cas = teraz(); if (c.zetony < 1) return; c.zetony--; // najviac 12 tónov za sekundu
-      pusti(c.ton); c.k = m.k; c.ton = zahraj(c.trubica);
+      if (drzi) return posun(c.ton, v);
+      pusti(c.ton); c.k = m.k; c.ton = zahraj(c.trubica, v);
     } else if (m.t === 'off') pusti(c.ton);
     else if (m.t === 'koniec') { pusti(c.ton); ludia.delete(m.id); pocet(); }
   }
@@ -59,13 +74,19 @@
   let poslany = -1; setInterval(() => { if (poslany !== ludia.size && sp.posli({ t: 'ludi', ludi: ludia.size })) poslany = ludia.size; }, 1000);
 
   // ---------- Spojenie a QR kód ----------
+  function kresliQr(kam, obsah, popis) { const q = window.qrcode(0, 'M'); q.addData(obsah); q.make(); $(kam).innerHTML = q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }); $(kam).setAttribute('aria-label', popis); }
+  if (MIESTNE) fetch('wifi.json').then((r) => r.json()).then(({ name }) => { // vlastná Wi-Fi bez hesla: najprv sa pripojiť, potom hrať
+    if (!name) return;
+    kresliQr('wifiqr', `WIFI:T:nopass;S:${name.replace(/[\\;,:"]/g, '\\$&')};;`, T.wifi + name);
+    $('wifitext').textContent = `1. ${T.wifi}${name}`; $('vyzva').textContent = `2. ${T.vyzva}`; $('wifi').hidden = false; $('vstup').classList.add('dva');
+  }).catch(() => {});
   let kod = ''; try { kod = sessionStorage.getItem('unity-kod') || ''; } catch { /* nič */ } // po obnovení stránky ostáva ten istý QR kód
   const sp = window.unitySpojenie({ kod, plato: true, sprava, stav(ano) {
     spojene = ano; pocet();
     if (!ano) return; // QR ostáva, spojenie sa vráti samo
     try { sessionStorage.setItem('unity-kod', sp.kod); } catch { /* nič */ }
-    const adresa = new URL(`m/?s=${sp.kod}`, location.href).href, qr = window.qrcode(0, 'M'); qr.addData(adresa); qr.make();
-    $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 12, scalable: true }); $('qr').setAttribute('aria-label', adresa); $('vstup').hidden = false;
+    const adresa = new URL(`m/?s=${sp.kod}`, location.href).href;
+    kresliQr('qr', adresa, adresa); $('vstup').hidden = false;
     poslany = -1; sp.posli({ t: 'kto' }); // mobily, ktoré tu už sú, sa hneď ohlásia
   } });
 
@@ -76,7 +97,7 @@
     document.documentElement.requestFullscreen?.().catch(() => {});
     try {
       ctx = ctx || new AudioContext(); await ctx.resume();
-      const z = window.unityZvuk(ctx); await z.nacitaj(); zvuk = z; z.pocet(ludia.size); z.spusti(); b.remove();
+      const z = window.unityZvuk(ctx, () => svetlu({ t: 'hudba', bpm: window.UNITY_SKLADBA.bpm })); await z.nacitaj(); zvuk = z; pocet(); z.spusti(); b.remove();
       new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),200)']))).onmessage = () => z.planuj(); // tiká aj na pozadí
     } catch (e) { console.error(e); b.disabled = false; b.textContent = T.znova; }
   };
@@ -91,33 +112,37 @@
   const c = $('c'), g = c.getContext('2d', { alpha: false, willReadFrequently: true }), N = 120, HORE = 1100; // ms, kým svetlo vybehne hadicou
   const VSTUP = LIVE ? 250 : 0;                                                  // ms, kým prejde Asterou pod plátnom
   const KONCE = [[.17, .72], [.27, .52], [.355, .24], [.455, .08], [.55, .11], [.64, .25], [.735, .5], [.85, .68]];
-  let W, H, hadice = [];
+  let W, H, hadice = [], ohyb = Array(TRUBIC).fill(0); // ohyb: -1 až 1, konáre idú hore a dole za gombíkom
   function rozmer() {
     const dpr = devicePixelRatio || 1, bod = Math.max(3, Math.round(innerWidth * dpr / (innerWidth > innerHeight ? 240 : 110))) / dpr; // bod = celý počet pixelov displeja
     W = c.width = Math.ceil(innerWidth / bod); H = c.height = Math.ceil(innerHeight / bod); c.style.width = `${W * bod}px`; c.style.height = `${H * bod}px`;
     const m = Math.max(1, Math.round(bod * dpr * 0.2)) / dpr;
     $('sito').style.background = `linear-gradient(90deg,transparent ${bod - m}px,#000 0) 0 0/${bod}px 100%,linear-gradient(transparent ${bod - m}px,#000 0) 0 0/100% ${bod}px`;
+  }
+  function ohni() {
     hadice = KONCE.map(([ex, ey], i) => {
-      const X = ex * W, Y = ey * H, sx = W * (.5 + (i - 3.5) * .012), sy = H + 3, c1 = [W * (.5 + (ex - .5) * .12), H * .62], c2 = [X + (W * .5 - X) * .35, Y + H * .16], b = [];
-      for (let j = 0; j <= N; j++) { const u = j / N, v = 1 - u, vl = Math.sin(u * 20 + i) * W * .007 * Math.sin(u * Math.PI); b.push([v ** 3 * sx + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u ** 3 * X + vl, v ** 3 * sy + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u ** 3 * Y]); }
+      const z = ohyb[i], X = ex * W, Y = Math.max(.03, ey - z * .13) * H, sx = W * (.5 + (i - 3.5) * .012), sy = H + 3, c1 = [W * (.5 + (ex - .5) * .12), H * .62], c2 = [X + (W * .5 - X) * .35, Y + H * .16], b = [];
+      for (let j = 0; j <= N; j++) { const u = j / N, v = 1 - u, vl = Math.sin(u * 20 + i) * W * (.007 + .009 * Math.abs(z)) * Math.sin(u * Math.PI); b.push([v ** 3 * sx + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u ** 3 * X + vl, v ** 3 * sy + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u ** 3 * Y]); }
       return b;
     });
   }
   addEventListener('resize', rozmer); rozmer();
 
-  const R = 232, G = 57, B = 31, iskry = [], hladina = new Float32Array(TRUBIC), biele = new Float32Array(N + 1), astera = new Uint8Array(4 + TRUBIC * 16 * 3);
+  const R = 232, G = 57, B = 31, iskry = [], hladina = new Float32Array(TRUBIC), biele = new Float32Array(N + 1);
   // Kde je tón práve rozsvietený: 0 = začiatok hadice, 1 = koniec. Krátke ťuknutie je krátky pulz, držanie súvislé svetlo.
   function usek(t, cas, dlzka) {
     const hlava = (cas - t.od) / dlzka, koniec = t.do === null ? cas : Math.max(t.do, t.od + 170);
     return [Math.max(0, (cas - koniec) / dlzka), hlava];
   }
   const pokojne = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let minule = 0, snimok = 0, odoslane = 0;
+  let minule = 0;
   function snimka(cas) {
     requestAnimationFrame(snimka);
     const dt = Math.min(.05, (cas - minule) / 1000); minule = cas;
     while (tony.length && tony[0].do !== null && cas - tony[0].do > HORE + VSTUP + 400) tony.shift();
     const u = zvuk ? zvuk.urovne() : null;
+    for (let i = 0; i < TRUBIC; i++) { const ciel = (tony.findLast((t) => t.trubica === i)?.v ?? 0) / 3; ohyb[i] += (ciel - ohyb[i]) * Math.min(1, dt * 12); }
+    ohni();
     for (let i = 0; i < TRUBIC; i++) { // hudba hýbe svetlom, aj keď nikto nehrá; bez hudby pomaly dýcha
       const ciel = u ? u[i] : .22 + .12 * Math.sin(cas / 1400 + i * .8); hladina[i] += (ciel - hladina[i]) * (ciel > hladina[i] ? .5 : .12);
     }
@@ -138,32 +163,7 @@
     });
     for (let i = iskry.length - 1; i >= 0; i--) { const p = iskry[i]; p.z -= dt * .75; if (p.z <= 0) { iskry.splice(i, 1); continue; } p.vy += H * .16 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.fillStyle = `rgba(255,${Math.round(60 + 195 * p.z)},${Math.round(30 + 225 * p.z * p.z)},${p.z})`; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
     if (iskry.length > 1500) iskry.splice(0, iskry.length - 1500);
-    if (LIVE && cas - odoslane >= 24) { odoslane = cas; posliAstery(cas); }
   }
   requestAnimationFrame(snimka);
 
-  // ---------- Astery (?live=1) ----------
-  // ws://localhost:8080/astery, asi 30-krát za sekundu 388 bajtov, rovnaké poradie ako v Adamovom /pixels:
-  //   4 bajty číslo snímky (little endian), potom 8 trubíc × 16 pixelov × R G B. Trubica 1 = vľavo, pixel 1 = koniec ďalej od plátna.
-  // Pri každom tóne navyše text { t:"ton", trubica:1..8, on:true|false }.
-  let ap = null;
-  if (LIVE) (function pripoj() { ap = new WebSocket(Q.get('astery') || 'ws://localhost:8080/astery'); ap.onclose = () => { ap = null; setTimeout(pripoj, 1000); }; })();
-  const hlasene = new Set();
-  function posliAstery(cas) {
-    if (!ap || ap.readyState !== 1 || ap.bufferedAmount > 4000) return;
-    new DataView(astera.buffer).setUint32(0, ++snimok, true);
-    for (let i = 0; i < TRUBIC; i++) {
-      const moje = tony.filter((t) => t.trubica === i).map((t) => usek(t, cas, VSTUP));
-      for (let p = 0; p < 16; p++) {
-        const y = p / 16, w = moje.some(([od, po]) => po >= y && od <= y + .5) ? 1 : 0, z = .06 + .6 * hladina[i] * (.6 + .4 * Math.sin(cas / 260 - p * .5 + i)), k = 4 + (i * 16 + p) * 3;
-        astera[k] = R * z + (255 - R * z) * w; astera[k + 1] = G * z + (255 - G * z) * w; astera[k + 2] = B * z + (255 - B * z) * w;
-      }
-    }
-    ap.send(astera);
-    for (const t of tony) {
-      if (!hlasene.has(t)) { hlasene.add(t); ap.send(JSON.stringify({ t: 'ton', trubica: t.trubica + 1, on: true })); }
-      if (t.do !== null && !t.hotovo) { t.hotovo = true; ap.send(JSON.stringify({ t: 'ton', trubica: t.trubica + 1, on: false })); }
-    }
-    for (const t of hlasene) if (!tony.includes(t)) hlasene.delete(t);
-  }
 })();

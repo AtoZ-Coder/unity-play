@@ -11,7 +11,8 @@ phone -> relay (Cloudflare) -> server (MacBook) -> OSC -> Resolume -> tubes
 | Folder | What |
 |---|---|
 | `index.html` | button page, shown by GitHub Pages. Without a relay address it runs as a preview |
-| `server/` | runs on the MacBook: game rules, OSC, Art-Net, statistics, logs |
+| `demo/` | Maťo's version: big screen with music, one-button phone page (tap, hold, scroll). See below |
+| `server/` | runs on the MacBook or a Raspberry Pi: game rules, OSC, Art-Net, statistics, logs |
 | `relay/` | runs on Cloudflare: passes messages between phones and the MacBook |
 | `CLAUDE.md` | background, decisions and who does what. Start here |
 | `docs/web-app-spec.md` | messages and rules, read this before you change anything |
@@ -38,6 +39,28 @@ Buttons: http://localhost:8080/ Statistics: http://localhost:8080/admin
 Art-Net OFF in the terminal: Resolume holds port 6454. Turn off Art-Net input in Resolume. If it stays off, run the server on another computer and set `RESOLUME_HOST` in `server/.env`. Art-Net ON but no universe on /admin: check the target IP.
 
 For a show use `npm run show`. It starts again after a crash. Set `SHOW_CODE` in `server/.env` first, so the QR code stays the same.
+
+## The demo with music (`demo/`)
+
+| Finger | Sound | Resolume, tube N = layer N |
+|---|---|---|
+| tap | short note | clip 1, CHASE |
+| hold | long note | clip 3, HOLD, 250 ms later. Loops until the last finger is up, then the layer is cleared |
+| scroll up or down | 7 steps, always in tune | layer dashboard, link 1, from 0 to 1. Link it to anything |
+| music starts and every loop | | composition tempo 100 BPM and resync, so clips in BPM sync stay in time |
+
+Make CHASE 250 ms long: the picture waits that long for the light to cross the tube. The first music start sets the show LIVE. After that, PAUSE on /admin wins.
+
+Same code, two ways to run it:
+
+| | Live demo, public server | Real thing, no internet |
+|---|---|---|
+| Phones | own mobile data | our Wi-Fi |
+| Big screen, in Chrome | https://atoz-coder.github.io/unity-play/demo/?live=1, allow local network access if Chrome asks | http://localhost:8080/demo/ or the address of the Pi |
+| Between them | public MQTT server | `server/` |
+| Lights | `npm start` on the same MacBook | `server/` |
+
+Raspberry Pi and router: `docs/raspberry-pi.md`. After a change in `demo/*.js` run `node demo/stamp.mjs`.
 
 ## Put the relay online
 
