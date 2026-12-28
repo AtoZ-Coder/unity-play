@@ -1,0 +1,14 @@
+{
+  "name": "unity-server",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.9" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env index.mjs",
+    "show": "until node --env-file-if-exists=.env index.mjs; do echo 'Crashed, starting again'; sleep 1; done",
+    "fake": "node --env-file-if-exists=.env index.mjs --fake",
+    "loadtest": "node loadtest.mjs",
+    "test": "node --test"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}

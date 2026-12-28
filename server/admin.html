@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>UNITY admin</title>
+<style>
+body{font:16px system-ui;background:#111;color:#eee;margin:24px;max-width:900px}
+button{font:inherit;padding:12px 18px;margin:0 8px 8px 0;background:#2a2a2a;color:#eee;border:1px solid #555;border-radius:8px;cursor:pointer}
+table{border-collapse:collapse;margin-top:16px}td{padding:4px 24px 4px 0}td+td{font-variant-numeric:tabular-nums}.bad{color:#ff8a7a}.ok{color:#8fd694}
+</style>
+<h1>UNITY <span id="state"></span></h1>
+<button data-a="live">LIVE</button><button data-a="pause">PAUSE PHONES</button><button data-a="auto">AUTO SHOW</button>
+<button data-a="flash">TEST FLASH</button><button data-a="mark">MARK</button><button data-a="end">END SHOW</button>
+<p id="msg" aria-live="polite"></p><table id="t"></table>
+<script>
+const $ = (i) => document.getElementById(i);
+document.querySelectorAll('button').forEach((b) => { b.onclick = async () => {
+  if (b.dataset.a === 'end' && !confirm('End the show? This QR code stops working.')) return;
+  const r = await fetch('/admin/' + b.dataset.a, { method: 'POST' }); $('msg').textContent = b.textContent + (r.ok ? ' done' : ' failed');
+}; });
+const rows = (m) => [
+  ['Phones', m.players], ['Per column', m.columns.join('  ')], ['Taps per second', m.tapsPerSecond + ', peak ' + m.tapsPeak], ['Taps total', m.taps],
+  ['Played / merged / dropped', m.played + ' / ' + m.merged + ' / ' + m.dropped], ['OSC per second', m.triggersPerSecond],
+  ['Round trip, slowest phone', m.rtt50 + ' ms, 95 %: ' + m.rtt95 + ' ms'],
+  ['Relay', m.relay ? 'connected' : 'NOT connected', m.relay], ['Relay reconnects', m.relayReconnects],
+  ['Art-Net', m.artnet ? m.artnetFps + ' fps, universes: ' + (m.universes.join(', ') || 'none yet') : 'OFF', m.artnet && m.artnetFps > 0],
+  ['Portfolio site', m.site ? (m.siteDraw ? m.siteDraw.fps + ' fps' : 'connected') : 'not connected', m.site > 0], ['QR code', m.url],
+];
+setInterval(async () => {
+  try {
+    const m = await (await fetch('/admin/stats')).json(); if (!m.at) return;
+    $('state').textContent = m.state + (m.fake ? ' (fake)' : '');
+    $('t').replaceChildren(...rows(m).map(([a, b, ok]) => { const r = document.createElement('tr'); for (const x of [a, b]) r.insertCell().textContent = x; if (ok !== undefined) r.cells[1].className = ok ? 'ok' : 'bad'; return r; }));
+  } catch { $('state').textContent = 'SERVER DOWN'; }
+}, 1000);
+</script></html>

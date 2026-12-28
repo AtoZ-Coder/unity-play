@@ -1,0 +1,8 @@
+{
+  "name": "unity-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "vars": { "ALLOWED_ORIGIN": "https://atoz-coder.github.io" },
+  "durable_objects": { "bindings": [{ "name": "SHOW", "class_name": "Show" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Show"] }]
+}

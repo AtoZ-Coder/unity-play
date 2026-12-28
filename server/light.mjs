@@ -1,0 +1,64 @@
+// OSC out to Resolume, Art-Net in from Resolume, and a fake light for testing at home.
+import dgram from 'node:dgram';
+import { COLORS, SLOTS } from './game.mjs';
+
+export const PIXELS = 16, FRAME = SLOTS * PIXELS * 3; // 384 bytes: column by column, pixel 1 at the bottom, RGB
+
+const pad = (s) => { const b = Buffer.from(`${s}\0`); return Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); };
+export function oscMessage(address, value) {
+  const v = Buffer.alloc(4); v.writeInt32BE(value);
+  return Buffer.concat([pad(address), pad(',i'), v]);
+}
+
+export function createResolume({ host, port }) {
+  const udp = dgram.createSocket('udp4');
+  udp.on('error', (e) => console.error('OSC:', e.message));
+  const clip = (layer, n) => udp.send(oscMessage(`/composition/layers/${layer}/clips/${n}/connect`, 1), port, host);
+  return {
+    trigger(b, slot) { if (b === 'wave') clip(9, 1); else clip(slot, b === 'flash' ? 2 : 1); },
+    auto() { clip(11, 1); },
+  };
+}
+
+// Calls onFrame(384 bytes) for each Art-Net frame of the chosen universe.
+export function listenArtNet({ host, universe }, onFrame) {
+  const stats = { on: false, frames: 0, last: 0, universes: [] };
+  const udp = dgram.createSocket('udp4');
+  udp.on('message', (m, from) => {
+    if (m.length < 18 || m.toString('latin1', 0, 8) !== 'Art-Net\0' || m.readUInt16LE(8) !== 0x5000) return;
+    const u = m.readUInt16LE(14);
+    if (!stats.universes.includes(u)) { stats.universes.push(u); console.log(`Art-Net: universe ${u} from ${from.address}${u === universe ? '' : ' (ignored)'}`); }
+    if (u !== universe) return;
+    const frame = Buffer.alloc(FRAME);
+    m.copy(frame, 0, 18, 18 + Math.min(FRAME, m.readUInt16BE(16)));
+    stats.frames++; stats.last = Date.now();
+    onFrame(frame);
+  });
+  udp.on('error', (e) => { stats.on = false; console.error(`Art-Net OFF: ${e.message}. Another program uses port 6454, see README.`); });
+  udp.bind(6454, host, () => { stats.on = true; console.log(`Art-Net: listening on ${host}:6454, universe ${universe}`); });
+  return stats;
+}
+
+// Draws the clips itself, so the page and demo mode work without Resolume.
+export function createFakeLight(onFrame) {
+  let pulses = [];
+  const rgb = COLORS.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  const stats = { on: true, frames: 0, last: 0, universes: ['fake'] };
+  setInterval(() => {
+    const now = Date.now(), frame = Buffer.alloc(FRAME);
+    pulses = pulses.filter((p) => now - p.at < 2500);
+    for (let c = 0; c < SLOTS; c++) for (let y = 0; y < PIXELS; y++) {
+      let k = 0.05;
+      for (const p of pulses) {
+        if (p.slot && p.slot !== c + 1) continue;
+        const t = (now - p.at) / 1000;
+        if (p.b === 'flash') k = Math.max(k, 1 - t / 0.4);
+        else { const d = t * 16 - PIXELS - y; if (d >= 0) k = Math.max(k, 1 - d / 6); } // first second = tubes on the floor
+      }
+      rgb[c].forEach((v, i) => { frame[(c * PIXELS + y) * 3 + i] = v * k; });
+    }
+    stats.frames++; stats.last = now;
+    onFrame(frame);
+  }, 25);
+  return { stats, trigger(b, slot) { pulses.push({ b, slot, at: Date.now() }); }, auto() { for (let s = 1; s <= SLOTS; s++) setTimeout(() => pulses.push({ b: 'chase', slot: s, at: Date.now() }), s * 300); } };
+}
