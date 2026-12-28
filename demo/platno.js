@@ -151,12 +151,27 @@
   }
   addEventListener('resize', rozmer); rozmer();
 
-  const R = 232, G = 57, B = 31, iskry = [], hladina = new Float32Array(TRUBIC), biele = new Float32Array(N + 1);
+  const R = 232, G = 57, B = 31, iskry = [], hladina = new Float32Array(TRUBIC), bieleVsetky = Array.from({ length: TRUBIC }, () => new Float32Array(N + 1));
   // Kde je tón práve rozsvietený: 0 = začiatok hadice, 1 = koniec. Krátke ťuknutie je krátky pulz, držanie súvislé svetlo.
   function usek(t, cas, dlzka) {
     const hlava = (cas - t.od) / dlzka, koniec = t.do === null ? cas : Math.max(t.do, t.od + 170);
     return [Math.max(0, (cas - koniec) / dlzka), hlava];
   }
+  // Konár preberá farbu z Resolume: odtien = posledná farba pixelu, prevzate = 0 (červená) až 1 (celá farba). Po zhasnutí sa červená vráti asi za sekundu.
+  const odtien = new Float32Array(TRUBIC * BODOV * 3), prevzate = new Float32Array(TRUBIC * BODOV);
+  function preberFarby(dt, ide) {
+    for (let n = 0; n < prevzate.length; n++) {
+      const sila = ide ? Math.max(pixely[n * 3], pixely[n * 3 + 1], pixely[n * 3 + 2]) : 0, ciel = sila < 3 ? 0 : Math.min(1, sila / 64); // aj tmavomodrá je modrá, nie červená
+      if (ciel > 0) for (let k = 0; k < 3; k++) odtien[n * 3 + k] = pixely[n * 3 + k] / sila * 255;
+      prevzate[n] = ciel >= prevzate[n] ? ciel : prevzate[n] + (ciel - prevzate[n]) * (1 - Math.exp(-dt * 4)); if (prevzate[n] < .01) prevzate[n] = 0;
+    }
+  }
+  const zafarbeny = (i) => prevzate.subarray(i * BODOV, (i + 1) * BODOV).some((x) => x > 0);
+  function farbaKonara(i, j, vlastna, svetlejsia = 0) { // bod j na konári i; vlastna = farba bez Resolume
+    const n = i * BODOV + Math.min(BODOV - 1, Math.floor(j / N * BODOV)), w = prevzate[n];
+    return vlastna.map((c, k) => { const o = odtien[n * 3 + k]; return Math.round(c + (o + (255 - o) * svetlejsia - c) * w); });
+  }
+
   // Svetlo z Resolume cez vlastný obraz konára. Čierna = priehľadná, takže bez klipu sa nič nemení.
   function kresliPixely(b, i) {
     const farba = (j) => { // plynulý prechod medzi stredmi pixelov
@@ -169,8 +184,8 @@
       const f = farba(j + 2); if (!f) continue;
       for (const [sirka, a] of [[9, .22], [4.5, .5]]) { g.beginPath(); for (let k = j; k <= j + 4; k++) g.lineTo(b[k][0], b[k][1]); g.lineWidth = sirka; g.strokeStyle = `rgba(${f[0]},${a * f[1]})`; g.stroke(); }
     }
-    g.lineCap = 'round'; g.globalCompositeOperation = 'source-over'; // jadro má presnú farbu z Resolume, nemieša sa s červenou
-    for (let j = 0; j <= N; j++) { const f = farba(j); if (f) { g.fillStyle = `rgba(${f[0]},${f[1]})`; g.fillRect(Math.round(b[j][0] - 1), Math.round(b[j][1] - 1), 2, 2); } }
+    g.lineCap = 'round'; g.globalCompositeOperation = 'source-over'; // jadro má presnú farbu z Resolume, nemieša sa s červenou; ťuknutie človeka ostáva navrchu
+    for (let j = 0; j <= N; j++) { const f = farba(j); if (f && !bieleVsetky[i][j]) { g.fillStyle = `rgba(${f[0]},${f[1]})`; g.fillRect(Math.round(b[j][0] - 1), Math.round(b[j][1] - 1), 2, 2); } }
     g.globalCompositeOperation = 'lighter';
   }
   const pokojne = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -190,23 +205,28 @@
     for (let i = 0; i < TRUBIC; i++) { // hudba hýbe svetlom, aj keď nikto nehrá; bez hudby pomaly dýcha
       const ciel = u ? u[i] : .22 + .12 * Math.sin(cas / 1400 + i * .8); hladina[i] += (ciel - hladina[i]) * (ciel > hladina[i] ? .5 : .12);
     }
+    const ide = cas - pixelyCas < 2000; preberFarby(dt, ide); // Resolume mlčí 2 s: ostane len vlastný obraz
     g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'; g.lineCap = g.lineJoin = 'round';
     hadice.forEach((b, i) => {
-      const h = hladina[i], jas = .16 + .84 * h; biele.fill(0); let zije = 0;
+      const h = hladina[i], jas = .16 + .84 * h, biele = bieleVsetky[i]; biele.fill(0); let zije = 0;
       for (const t of tony) if (t.trubica === i) {
         const [od, po] = usek(t, cas - VSTUP, HORE); if (po <= 0 || od > 1.05) continue; zije = Math.max(zije, 1);
         for (let j = Math.max(0, Math.floor(od * N)); j <= Math.min(N, po * N); j++) biele[j] = Math.max(biele[j], t.do === null ? .78 + .22 * Math.sin(cas / 70 - j * .35) : 1);
-        if (po >= 1 && od <= 1 && !pokojne) for (let k = 0; k < 2; k++) if (Math.random() < dt * 45) { const [x, y] = b[N], a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = W * (.05 + Math.random() * .13); iskry.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 1 }); }
+        if (po >= 1 && od <= 1 && !pokojne) for (let k = 0; k < 2; k++) if (Math.random() < dt * 45) { const [x, y] = b[N], a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = W * (.05 + Math.random() * .13); iskry.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 1, f: farbaKonara(i, N, [255, 60, 30]) }); }
       }
       const ciara = (od, po, sirka, farba) => { g.beginPath(); for (let j = od; j <= po; j++) g.lineTo(b[j][0], b[j][1]); g.lineWidth = sirka; g.strokeStyle = farba; g.stroke(); };
-      const f = (a) => `rgba(${R},${G},${B},${a})`;
-      ciara(0, N, 9 + 6 * h, f(.05 + .10 * h + .05 * zije)); ciara(0, N, 4.5, f(.10 + .16 * h)); ciara(0, N, 1.6, f(Math.min(1, jas + .25 * zije)));
+      const zafarb = zafarbeny(i);
+      const vlastna = (od, po, sirka, a) => { // vo farbe konára; po kúskoch len vtedy, keď ju mení Resolume
+        if (!zafarb) return ciara(od, po, sirka, `rgba(${R},${G},${B},${a})`);
+        g.lineCap = 'butt'; for (let j = od; j < po; j += 4) ciara(j, Math.min(po, j + 4), sirka, `rgba(${farbaKonara(i, Math.min(po, j + 2), [R, G, B])},${a})`); g.lineCap = 'round';
+      };
+      vlastna(0, N, 9 + 6 * h, .05 + .10 * h + .05 * zije); vlastna(0, N, 4.5, .10 + .16 * h); vlastna(0, N, 1.6, Math.min(1, jas + .25 * zije));
       // vlnky hudby bežia hadicou nahor
-      if (u) for (let j = 0; j <= N; j += 1) { const w = Math.max(0, Math.sin(cas / 260 - j * .16 + i)) ** 6 * h; if (w > .08) { g.fillStyle = `rgba(255,150,110,${w * .8})`; g.fillRect(Math.round(b[j][0] - .5), Math.round(b[j][1] - .5), 1, 1); } }
-      for (let j = 0; j <= N; j++) if (biele[j]) { let k = j; while (k < N && biele[k + 1]) k++; ciara(j, k, 7, f(.4)); ciara(j, k, 3.4, 'rgba(255,200,180,.35)'); for (let q = j; q <= k; q++) { g.fillStyle = `rgba(255,255,255,${biele[q]})`; g.fillRect(Math.round(b[q][0] - 1), Math.round(b[q][1] - 1), 2, 2); } j = k; }
+      if (u) for (let j = 0; j <= N; j += 1) { const w = Math.max(0, Math.sin(cas / 260 - j * .16 + i)) ** 6 * h; if (w > .08) { g.fillStyle = `rgba(${farbaKonara(i, j, [255, 150, 110], .5)},${w * .8})`; g.fillRect(Math.round(b[j][0] - .5), Math.round(b[j][1] - .5), 1, 1); } }
+      for (let j = 0; j <= N; j++) if (biele[j]) { let k = j; while (k < N && biele[k + 1]) k++; vlastna(j, k, 7, .4); ciara(j, k, 3.4, `rgba(${farbaKonara(i, j, [255, 200, 180], .75)},.35)`); for (let q = j; q <= k; q++) { g.fillStyle = `rgba(255,255,255,${biele[q]})`; g.fillRect(Math.round(b[q][0] - 1), Math.round(b[q][1] - 1), 2, 2); } j = k; }
     });
-    if (cas - pixelyCas < 2000) hadice.forEach(kresliPixely); // Resolume mlčí 2 s: ostane len vlastný obraz
-    for (let i = iskry.length - 1; i >= 0; i--) { const p = iskry[i]; p.z -= dt * .75; if (p.z <= 0) { iskry.splice(i, 1); continue; } p.vy += H * .16 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.fillStyle = `rgba(255,${Math.round(60 + 195 * p.z)},${Math.round(30 + 225 * p.z * p.z)},${p.z})`; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
+    if (ide) hadice.forEach(kresliPixely);
+    for (let i = iskry.length - 1; i >= 0; i--) { const p = iskry[i]; p.z -= dt * .75; if (p.z <= 0) { iskry.splice(i, 1); continue; } p.vy += H * .16 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.fillStyle = `rgba(${p.f.map((x, k) => Math.round(x + (255 - x) * p.z ** (k === 2 ? 2 : 1)))},${p.z})`; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
     if (iskry.length > 1500) iskry.splice(0, iskry.length - 1500);
   }
   requestAnimationFrame(snimka);

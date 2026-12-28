@@ -53,7 +53,7 @@ Make CHASE 250 ms long: the picture waits that long for the light to cross the t
 
 ### Resolume on the branches
 
-The 8 branches of the big screen are 8 strips of 16 RGB pixels. Black is transparent, so without a clip the picture stays as it is.
+The 8 branches of the big screen are 8 strips of 16 RGB pixels. The branch, its glow and its sparks take the colour you send, pixel by pixel. Black is transparent: about a second later the picture is red again.
 
 1. Fixture: 16 pixels in a line, RGB, 48 channels. Pixel 1 is at the stage, pixel 16 at the tip.
 2. A Lumiverse of its own, 8 fixtures, branch 1 (left) to 8. Start channels 1, 49, 97, 145, 193, 241, 289, 337.
