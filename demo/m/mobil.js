@@ -1,7 +1,7 @@
 // MOBIL: celý displej je jeden gombík. Ťuknutie = krátky tón, držanie = ťahavý tón, posun prsta hore a dole = vyšší a nižší tón.
 // Zámerne bez modulov a novej syntaxe (ES2015), aby to bežalo aj na starších telefónoch.
 //   mobil -> plátno: som (každé 4 s), on {k = číslo stlačenia, v = poloha gombíka -3 až 3} (počas držania každú sekundu a pri posune), off, koniec
-//   plátno -> mobil: vitaj {ludi}, pas {k, pas = ktorý pás hrá toto stlačenie, 0 až 29}, ludi, kto (ohlás sa), plno
+//   plátno -> mobil: vitaj {ludi}, pas {k, pas = ktorý pás hrá toto stlačenie, 0 až 29, f = číslo jeho farieb}, ludi, kto (ohlás sa), plno
 (function () {
   'use strict';
   var $ = function (i) { return document.getElementById(i); }, telo = document.body;
@@ -85,7 +85,8 @@
   function nezhasni() { if (!zamok && navigator.wakeLock) { zamok = true; navigator.wakeLock.request('screen').then(function (z) { zamok = z; z.onrelease = function () { zamok = null; }; }, function () { zamok = null; }); } }
 
   // ---------- Pozadie: tá istá scéna ako na plátne. Svieti len pás, na ktorom hrá tento mobil. ----------
-  var S = window.UNITY_SCENA, tony = [], W, H, bezi = false; // tony: { pas, od, do (null = držím), z = ohyb }
+  var S = window.UNITY_SCENA, tony = [], W, H, bezi = false; // tony: { pas, f = farby, od, do (null = držím), z = ohyb }
+  var SVETLE = S.PALETA.map(function (c) { return 'rgb(' + S.doBiela(c, 0.25) + ')'; });
   function kresliPlan() {
     var r = S.rozmer([$('plan'), $('svetlo')], $('sito')), g = $('plan').getContext('2d'); W = r[0]; H = r[1];
     g.fillStyle = 'rgb(82,35,28)';
@@ -94,7 +95,7 @@
   window.addEventListener('resize', kresliPlan); kresliPlan();
   function rozsviet(m) {
     if (!(m.pas >= 0 && m.pas < S.PASOV && m.pas % 1 === 0)) return;
-    zhasni(); var t = performance.now(); tony.push({ pas: m.pas, od: t, do: drzi && m.k === k ? null : t, z: 0 }); // odpoveď mohla prísť až po pustení
+    zhasni(); var t = performance.now(); tony.push({ pas: m.pas, f: S.farby(+m.f || 0), od: t, do: drzi && m.k === k ? null : t, z: 0 }); // odpoveď mohla prísť až po pustení
     if (!bezi) { bezi = true; requestAnimationFrame(svieti); }
   }
   function zhasni() { tony.forEach(function (t) { if (t.do === null) t.do = performance.now(); }); }
@@ -104,8 +105,15 @@
     tony.forEach(function (t) {
       t.z += ((t.do === null ? v / 3 : 0) - t.z) * (t.do === null ? 0.2 : 0.04);
       var u = S.usek(t, cas, S.HORE), od = Math.floor(u[0] * S.N), po = Math.max(-1, Math.min(S.N, Math.floor(u[1] * S.N))), b = S.pas(t.pas, W, H, t.z).slice(od, po + 1);
-      [[7, 'rgba(232,57,31,.4)'], [3.4, 'rgba(255,120,90,.6)']].forEach(function (c) { g.beginPath(); b.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineWidth = c[0]; g.strokeStyle = c[1]; g.stroke(); });
-      g.fillStyle = '#fff'; b.forEach(function (p) { g.fillRect(Math.round(p[0] - 1), Math.round(p[1] - 1), 2, 2); });
+      [[7, 0, 0.4], [3.4, 0.4, 0.6]].forEach(function (c) { // svetlo okolo: sirka, kolko bielej, sila; po kúskoch jednej farby
+        g.lineWidth = c[0]; g.globalAlpha = c[2];
+        for (var j = 0, q; j < b.length - 1; j = q) {
+          g.beginPath(); g.lineTo(b[j][0], b[j][1]);
+          for (q = j; q < b.length - 1 && t.f.ziara[od + q] === t.f.ziara[od + j]; q++) g.lineTo(b[q + 1][0], b[q + 1][1]);
+          g.strokeStyle = 'rgb(' + S.doBiela(S.PALETA[t.f.ziara[od + j]], c[1]) + ')'; g.stroke();
+        }
+      });
+      g.globalAlpha = 1; b.forEach(function (p, j) { g.fillStyle = S.iskri(od + j, cas) ? '#fff' : SVETLE[t.f.pixely[od + j]]; g.fillRect(Math.round(p[0] - 1), Math.round(p[1] - 1), 2, 2); });
     });
     bezi = tony.length > 0; if (bezi) requestAnimationFrame(svieti);
   }

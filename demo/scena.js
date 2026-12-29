@@ -40,5 +40,22 @@ window.UNITY_SCENA = (function () {
     return volne[Math.floor(Math.random() * volne.length)];
   }
 
-  return { PASOV: PASOV, N: N, HORE: HORE, pas: pas, usek: usek, rozmer: rozmer, volnyPas: volnyPas };
+  // Farby pásu z jedného náhodného čísla, takže mobil rozsvieti presne tie isté pixely ako plátno.
+  // Pás prechádza pixel po pixeli z jednej farby do druhej, každý ôsmy pixel je z celej palety. ziara = farba svetla okolo.
+  var PALETA = [[255, 45, 30], [255, 120, 0], [255, 205, 30], [40, 225, 95], [0, 205, 255], [45, 90, 255], [150, 60, 255], [255, 45, 165]];
+  function farby(cislo) {
+    var P = PALETA.length, x = cislo | 0, pixely = [], ziara = [], a, b, j, u, m, okolo;
+    function r() { x = x + 0x6D2B79F5 | 0; var t = Math.imul(x ^ x >>> 15, 1 | x); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+    a = Math.floor(r() * P); b = (a + 1 + Math.floor(r() * (P - 1))) % P;
+    for (j = 0; j <= N; j++) {
+      u = j / N; m = u * u * (3 - 2 * u); // m = koľko je tu už druhej farby
+      if (j % 6 === 0) okolo = r() < m ? b : a;
+      pixely.push(r() < 0.125 ? Math.floor(r() * P) : r() < m ? b : a); ziara.push(okolo);
+    }
+    return { pixely: pixely, ziara: ziara };
+  }
+  function doBiela(c, kolko) { return c.map(function (x) { return Math.round(x + (255 - x) * kolko); }); }
+  function iskri(j, cas) { return (j * 37 + Math.floor(cas / 120) * 13) % 7 === 0; } // ktoré pixely tónu sú práve biele
+
+  return { PALETA: PALETA, farby: farby, doBiela: doBiela, iskri: iskri, PASOV: PASOV, N: N, HORE: HORE, pas: pas, usek: usek, rozmer: rozmer, volnyPas: volnyPas };
 })();
