@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>UNITY – 30 mobilov</title>
-<!-- SKÚŠKA: vľavo ozajstné plátno (../index.html), vpravo 30-krát ozajstná stránka pre mobil (../m/). Nič sa tu nenapodobňuje, len dotyky.
+<title>UNITY – simulácia mobilov</title>
+<!-- SKÚŠKA: vľavo ozajstné plátno (../index.html), vpravo 0 až 100-krát ozajstná stránka pre mobil (../m/). Nič sa tu nenapodobňuje, len dotyky.
      Zmena v demo/ sa tu preto ukáže sama. ?live=1 a ostatné nastavenia plátna fungujú aj tu.
      Na našom serveri maj otvorené len jedno plátno, inak hrá každý tón dvakrát. -->
 <style>
@@ -20,6 +20,9 @@ body{background:#1b1b1b;color:#fff;font:300 18px/1.35 Barlow,sans-serif;display:
 #stav{font-size:26px;font-variant-numeric:tabular-nums}
 fieldset{border:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 legend{padding:0 0 6px}
+#pocet input{display:block;width:100%;height:44px;accent-color:#e8391f;cursor:pointer}
+#pocet output{font-weight:500;font-variant-numeric:tabular-nums}
+input:focus-visible{outline:3px solid #e8391f;outline-offset:3px}
 button{font:500 17px Barlow,sans-serif;color:#fff;background:#333;border:0;min-height:44px;padding:0 18px;cursor:pointer}
 button[aria-pressed=true]{background:#fff;color:#000}
 button:focus-visible{outline:3px solid #e8391f;outline-offset:3px}
@@ -35,6 +38,7 @@ figcaption{font-size:14px;color:#bbb;margin-top:6px;white-space:nowrap;overflow:
 <div id="vlavo">
   <iframe id="plato" title="Plátno" allow="autoplay; fullscreen 'none'"></iframe>
   <p id="stav" role="status">Pripájam plátno</p>
+  <label id="pocet">Počet mobilov: <output>30</output><input type="range" min="0" max="100" value="30"></label>
   <fieldset id="hranie"><legend>Mobily hrajú samé</legend><button data-pauza="0">Nie</button><button data-pauza="4000">Občas</button><button data-pauza="700">Veľa</button></fieldset>
   <fieldset id="velkost"><legend>Veľkosť mobilov</legend><button data-m="0.42">Malé</button><button data-m="0.62">Stredné</button><button data-m="1">Skutočné</button></fieldset>
   <p>Na plátne klikni „Spustiť hudbu“. Na každom mobile sa dá hrať aj myšou: ťuknúť, podržať, posúvať hore a dole.</p>
@@ -42,7 +46,7 @@ figcaption{font-size:14px;color:#bbb;margin-top:6px;white-space:nowrap;overflow:
 <div id="mobily"></div>
 <script type="module">
 const TYPY = [['iPhone SE (1. gen.)', 320, 454], ['iPhone SE', 375, 553], ['iPhone 13 mini', 375, 629], ['iPhone 15', 393, 659], ['iPhone 15 Pro Max', 430, 739], ['Galaxy S8', 360, 612], ['Galaxy S23', 360, 652], ['Galaxy A54', 384, 700], ['Pixel 7', 412, 783], ['starý Android', 320, 450]];
-const POCET = 30, $ = (id) => document.getElementById(id), cakaj = (ms) => new Promise((r) => setTimeout(r, ms)), mobily = [];
+const $ = (id) => document.getElementById(id), cakaj = (ms) => new Promise((r) => setTimeout(r, ms)), mobily = [];
 let pauza = 0;
 
 function volba(skupina, zmen) {
@@ -57,9 +61,10 @@ volba('velkost', (d) => { $('mobily').style.setProperty('--m', d.m); });
 async function hraj(ram) {
   for (;;) {
     await cakaj(pauza ? pauza * (.3 + Math.random() * 1.4) : 300);
+    if (!ram.isConnected) return;
     if (!pauza) continue;
     const w = ram.contentWindow, x = w.innerWidth / 2, stred = w.innerHeight / 2, druh = Math.random();
-    const prst = (typ, y) => w.document.getElementById('gombik').dispatchEvent(new w.PointerEvent(typ, { bubbles: true, cancelable: true, pointerId: 99, pointerType: 'touch', clientX: x, clientY: y }));
+    const prst = (typ, y) => ram.isConnected && w.document.getElementById('gombik').dispatchEvent(new w.PointerEvent(typ, { bubbles: true, cancelable: true, pointerId: 99, pointerType: 'touch', clientX: x, clientY: y }));
     prst('pointerdown', stred);
     if (druh < .6) await cakaj(60 + Math.random() * 90);
     else if (druh < .8) await cakaj(600 + Math.random() * 2000);
@@ -76,7 +81,7 @@ while (!(qr = $('plato').contentDocument?.getElementById('qr'))?.firstElementChi
   if (Date.now() - zaciatok > 10000) $('stav').textContent = 'Plátno sa nevie pripojiť. Táto Wi-Fi asi blokuje porty 8884 a 8084. Skús internet z mobilu, alebo náš server: cd server && npm run fake, potom http://localhost:8090/demo/30-mobilov/';
 }
 const adresa = qr.getAttribute('aria-label'); // to isté, čo je v QR kóde
-for (let i = 0; i < POCET; i++) {
+async function pridaj(i) {
   const [meno, w, h] = TYPY[i % TYPY.length], f = document.createElement('figure'), o = document.createElement('div'), r = document.createElement('iframe'), t = document.createElement('figcaption');
   f.style.cssText = `--w:${w};--h:${h}`; o.className = 'displej'; r.title = `Mobil ${i + 1}`; t.textContent = `${i + 1}. ${meno}`;
   o.append(r); f.append(o, t); $('mobily').append(f);
@@ -84,7 +89,16 @@ for (let i = 0; i < POCET; i++) {
   await new Promise((ok) => { r.onload = ok; r.src = adresa; });
   mobily.push(r); hraj(r);
 }
-setInterval(() => { $('stav').textContent = `Pripojené mobily: ${mobily.filter((r) => !r.contentDocument.body.classList.contains('stoji')).length} z ${POCET}`; }, 500);
+const posuvnik = $('pocet').querySelector('input'); let ciel = 30;
+posuvnik.oninput = () => { $('pocet').querySelector('output').textContent = posuvnik.value; };
+posuvnik.onchange = () => { ciel = +posuvnik.value; };
+posuvnik.oninput(); posuvnik.onchange(); // prehliadač si po obnovení stránky môže pamätať iný počet
+setInterval(() => { $('stav').textContent = `Pripojené mobily: ${mobily.filter((r) => !r.contentDocument.body.classList.contains('stoji')).length} z ${ciel}`; }, 500);
+for (;;) { // po jednom, kým nesedí počet
+  if (mobily.length < ciel) await pridaj(mobily.length);
+  else if (mobily.length > ciel) mobily.pop().closest('figure').remove();
+  else await cakaj(100);
+}
 </script>
 </body>
 </html>

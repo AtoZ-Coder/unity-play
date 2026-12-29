@@ -51,9 +51,13 @@ For a show use `npm run show`. It starts again after a crash. Set `SHOW_CODE` in
 
 Make CHASE 250 ms long: the picture waits that long for the light to cross the tube. The first music start sets the show LIVE. After that, PAUSE on /admin wins.
 
+### 30 strips on the screen, 8 tubes in Resolume
+
+Every press gets a random free strip, so 30 people can play at once, each on their own. With more people than strips they share. Each tube has the 3 or 4 strips above it, left to right, so for Resolume nothing changed: a press on any of them is a note on that tube. The phone shows the same scene, dark, and lights only the strip it plays.
+
 ### Resolume on the branches
 
-The 8 branches of the big screen are 8 strips of 16 RGB pixels. The branch, its glow and its sparks take the colour you send, pixel by pixel. Black is transparent: about a second later the picture is red again.
+Resolume sees the big screen as 8 branches of 16 RGB pixels. All strips above a tube show the same branch. The strip, its glow and its sparks take the colour you send, pixel by pixel. Black is transparent: about a second later the picture is red again.
 
 1. Fixture: 16 pixels in a line, RGB, 48 channels. Pixel 1 is at the stage, pixel 16 at the tip.
 2. A Lumiverse of its own, 8 fixtures, branch 1 (left) to 8. Start channels 1, 49, 97, 145, 193, 241, 289, 337.

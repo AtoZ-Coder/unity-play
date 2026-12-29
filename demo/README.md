@@ -6,13 +6,16 @@ Pôvodne kópia priečinka `unity/` z repa `AmatKk/festival-portfolio`. Tu má n
 
 1. Otvor stránku na počítači pri plátne a klikni **Spustiť hudbu** (prehliadač inak zvuk nepustí). Prepne sa na celú obrazovku.
 2. Ľudia naskenujú QR kód. Na verejnom serveri im stačí hocijaká Wi-Fi alebo dáta, na našom serveri musia byť v jeho Wi-Fi.
-3. Ťuknutie = krátky tón, držanie = ťahavý tón, posúvanie gombíka hore a dole = vyššie a nižšie. Jednoduchá hudba hrá aj vtedy, keď nie je pripojený nikto, a s ľuďmi pribúdajú vrstvy.
+3. Každé stlačenie dostane náhodný voľný pás z 30, takže každý hrá naraz najviac na jednom. Mobil má na pozadí zhasnutú tú istú scénu a svieti na nej len pás, na ktorom práve hrá.
+4. Ťuknutie = krátky tón, držanie = ťahavý tón, posúvanie gombíka hore a dole = vyššie a nižšie. Jednoduchá hudba hrá aj vtedy, keď nie je pripojený nikto, a s ľuďmi pribúdajú vrstvy.
 
 Skúška bez mobilu: klávesy **1–8** (ťuknúť alebo držať). Lokálne: `cd server && npm install && npm run fake`, potom `http://localhost:8090/demo/`.
 
 | Súbor | Čo robí |
 |---|---|
 | `index.html`, `platno.js` | plátno: QR, počet ľudí, obraz v pixeloch, správy pre Resolume (`?live=1`) |
+| `scena.js` | tvar 30 pásov a výber voľného pásu, spoločné pre plátno aj mobil |
+| `30-mobilov/` | simulácia: plátno a 0 až 100 mobilov na jednej stránke |
 | `zvuk.js` | hudba a tóny; tu sa mení, od koľkých ľudí sa pridá ktorá vrstva |
 | `m/` | mobil |
 | `spojenie.js` | spojenie mobil ↔ plátno: z https cez verejný MQTT server (HiveMQ, záloha EMQX), z http cez náš `server/` |

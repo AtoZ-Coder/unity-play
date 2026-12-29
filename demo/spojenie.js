@@ -1,7 +1,7 @@
 // SPOJENIE medzi mobilmi a plátnom. Bez knižníc a v starej syntaxi (ES2015), aby to bežalo aj na starších telefónoch.
 // Stránka z internetu (https, GitHub Pages) ide cez verejný MQTT server, bez záruky.
 // Stránka z nášho servera (http, MacBook alebo Raspberry Pi) ide rovno naň, bez internetu. Správy sú rovnaké.
-//   unitySpojenie({ kod, plato, sprava(m), stav(spojene) }) -> { posli(m), kod }
+//   unitySpojenie({ kod, plato, id, sprava(m), stav(spojene) }) -> { posli(m), kod }   správu s id dostane len ten jeden mobil
 //   kod: 1. znak = poradie servera v zozname, zvyšok = miestnosť (je v QR kóde)
 (function () {
   'use strict';
@@ -41,11 +41,11 @@
     if (server >= SERVERY.length) server = 0;
     var API = { kod: '', posli: function (m) {
       if (!hotove || !ws || ws.readyState !== 1) return false;
-      var b = text(tema(o.plato ? 'm' : 'p')), s = JSON.stringify(m);
+      var b = text(tema(!o.plato ? 'p' : m.id ? 'm/' + m.id : 'm')), s = JSON.stringify(m);
       for (var i = 0; i < s.length; i++) b.push(s.charCodeAt(i) & 127);
       ws.send(paket(0x30, b)); return true;
     } };
-    function tema(komu) { return 'unity-vsmu/' + izba + '/' + komu; } // p = pre plátno, m = pre mobily
+    function tema(komu) { return 'unity-vsmu/' + izba + '/' + komu; } // p = pre plátno, m = pre mobily, m/id = pre jeden mobil
     function pripoj() {
       var moj, zvysok = new Uint8Array(0), cas, zavrete = false;
       function koniec() {
@@ -74,7 +74,7 @@
       function paketPrisiel(typ, t) {
         if (typ >> 4 === 2) { // prijaté spojenie
           if (t[1]) return koniec();
-          moj.send(paket(0x82, [0, 1].concat(text(tema(o.plato ? 'p' : 'm')), [0])));
+          moj.send(paket(0x82, [0, 1].concat(text(tema(o.plato ? 'p' : 'm')), [0], o.plato ? [] : text(tema('m/' + o.id)).concat(0))));
           ping = setInterval(function () { if (moj.readyState === 1) moj.send(new Uint8Array([0xC0, 0])); }, 10000);
         } else if (typ >> 4 === 9) { hotove = true; pevny = true; pokus = 0; API.kod = server + izba; o.stav(true); }
         else if (typ >> 4 === 3) {

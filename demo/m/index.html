@@ -12,6 +12,9 @@
 @font-face{font-family:Barlow;font-weight:300;font-display:swap;src:url(../font/latin-ext-300.woff2) format("woff2");unicode-range:U+0100-02FF,U+1E00-1EFF}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#000;color:#fff;overflow:hidden;font:300 19px/1.35 Barlow,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;touch-action:none;overscroll-behavior:none}
+/* Pozadie: zhasnutý pôdorys celej scény (#plan) a na ňom len pixely, ktoré práve ovláda môj tón (#svetlo). */
+#plan,#svetlo,#sito{position:fixed;top:0;left:0;image-rendering:-webkit-optimize-contrast;image-rendering:crisp-edges;image-rendering:pixelated}
+#sito{width:100%;height:100%}
 /* Hadica sa nakreslí raz (tmavá, červená, biela). Pri ťuknutí sa mení už len priehľadnosť, takže to stíha aj slabý mobil. */
 #hadica{position:fixed;top:0;left:0;transition:opacity .3s;will-change:transform}
 #hadica canvas{position:absolute;top:0;left:0;opacity:0;transition:opacity .7s}
@@ -23,7 +26,7 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;font:300 19px/1
 #gombik:focus{outline:0}
 #gombik:focus-visible{outline:3px solid #fff;outline-offset:-6px}
 #slovo{position:fixed;left:50%;top:50%;width:46vw;max-width:260px;font-size:27px;line-height:1.12;transform:translate(-50%,-50%)}
-#pocet,#rada{position:fixed;left:28px;right:26%;text-align:left}
+#pocet,#rada{position:fixed;left:28px;right:26%;text-align:left;text-shadow:0 0 5px #000,0 0 5px #000,0 0 10px #000}
 #pocet{top:28px;top:calc(24px + env(safe-area-inset-top));font-variant-numeric:tabular-nums}
 #rada{bottom:40px;bottom:calc(32px + env(safe-area-inset-bottom))}
 @media (max-height:420px){#slovo{font-size:21px;width:30vh;min-width:120px}#pocet{top:10px;font-size:15px}#rada{bottom:10px;font-size:15px;right:62%}}
@@ -31,10 +34,12 @@ html,body{height:100%;background:#000;color:#fff;overflow:hidden;font:300 19px/1
 </style>
 </head>
 <body class="stoji">
+<canvas id="plan" aria-hidden="true"></canvas><canvas id="svetlo" aria-hidden="true"></canvas><div id="sito" aria-hidden="true"></div>
 <div id="hadica" aria-hidden="true"></div>
 <button id="gombik" type="button"><span id="pocet"></span><span id="slovo" role="status"></span><span id="rada"></span></button>
 <noscript><p style="position:fixed;top:20px;left:20px">Zapni v prehliadači JavaScript.</p></noscript>
-<script src="../spojenie.js?v=b9f98bf0"></script>
-<script src="mobil.js?v=d8349f2a"></script>
+<script src="../spojenie.js?v=cb785c32"></script>
+<script src="../scena.js?v=696460dc"></script>
+<script src="mobil.js?v=cb63eb08"></script>
 </body>
 </html>

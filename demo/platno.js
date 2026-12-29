@@ -5,6 +5,8 @@
   'use strict';
   const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search);
   const MIESTNE = location.protocol === 'http:', LIVE = MIESTNE || Q.get('live') === '1', TRUBIC = 8, MAX_LUDI = 100;
+  // Na plátne je 30 pásov, v Resolume 8 trubíc: nad každou trubicou sú 3 alebo 4 pásy, zľava doprava.
+  const { PASOV, N, HORE, usek } = window.UNITY_SCENA, PASY = Array.from({ length: PASOV }, (_, i) => i), trubicaPasu = (p) => Math.floor(p * TRUBIC / PASOV);
   let jazyk = Q.get('lang'); try { jazyk = jazyk || localStorage.getItem('festival-lang'); } catch { /* ide aj bez */ }
   const SK = jazyk ? jazyk === 'sk' : /^(sk|cs)/i.test(navigator.language || '');
   const T = SK
@@ -18,21 +20,27 @@
   //   { t:"v", trubica, v }                               gombík sa posunul počas držania, alebo sa po pustení vracia do stredu
   //   { t:"hudba", bpm }                                  začiatok každého kola hudby
   //   { t:"stav", ludia, hra }                            počet ľudí a či hrá hudba
-  // Späť chodia pixely z Resolume, 388 bajtov: 4 bajty číslo snímky, potom 8 konárov × 16 pixelov × R G B, pixel 1 = pri pódiu.
+  // Späť chodia pixely z Resolume, 388 bajtov: 4 bajty číslo snímky, potom 8 trubíc × 16 pixelov × R G B, pixel 1 = pri pódiu.
   const BODOV = 16; let svetlo = null, pixely = null, pixelyCas = -1e9;
   const svetlu = (m) => { if (svetlo && svetlo.readyState === 1) svetlo.send(JSON.stringify(m)); };
   const posliStav = () => svetlu({ t: 'stav', ludia: ludia.size, hra: !!zvuk });
   if (LIVE) (function pripoj() { svetlo = new WebSocket(`ws://${MIESTNE ? location.host : 'localhost:8090'}/screen`); svetlo.binaryType = 'arraybuffer'; svetlo.onopen = posliStav; svetlo.onmessage = ({ data }) => { if (data.byteLength === 4 + TRUBIC * BODOV * 3) { pixely = new Uint8Array(data, 4); pixelyCas = performance.now(); hrajPixely(); } }; svetlo.onclose = () => { svetlo = null; setTimeout(pripoj, 1000); }; })();
 
   // ---------- Ľudia a tóny ----------
-  const ludia = new Map(); // id -> { trubica, videny, ton }
-  const tony = [];         // { trubica, v, od, do (null = drží), zvuk, obnovene }
+  const ludia = new Map(); // id -> { pas (posledný), videny, ton }
+  const tony = [];         // { pas, trubica, v, od, do (null = drží), zvuk, obnovene }
   const kolky = Array(TRUBIC).fill(0), vratit = Array(TRUBIC).fill(false); // vratit = ovládač v Resolume ešte nie je v strede
   let zvuk = null, spojene = false;
   const teraz = () => performance.now();
-  function zahraj(trubica, v = 0) {
-    const naraz = tony.filter((x) => x.do === null).length + 1;
-    const t = { trubica, v, od: teraz(), do: null, obnovene: teraz(), zvuk: zvuk ? zvuk.ton(trubica, kolky[trubica]++, naraz, v) : null };
+  // Každé stlačenie dostane náhodný voľný pás. iba = len pásy nad touto trubicou (klávesy).
+  function vyberPas(nie, iba) {
+    const kedy = Array(PASOV).fill(0);
+    for (const t of tony) if (t.do === null) kedy[t.pas] = Infinity; else if (teraz() - t.do < HORE + VSTUP) kedy[t.pas] = Math.max(kedy[t.pas], t.do);
+    return window.UNITY_SCENA.volnyPas(kedy, nie, iba === undefined ? PASY : PASY.filter((p) => trubicaPasu(p) === iba));
+  }
+  function zahraj(pas, v = 0) {
+    const trubica = trubicaPasu(pas), naraz = tony.filter((x) => x.do === null).length + 1;
+    const t = { pas, trubica, v, od: teraz(), do: null, obnovene: teraz(), zvuk: zvuk ? zvuk.ton(trubica, kolky[trubica]++, naraz, v) : null };
     if (v) vratit[trubica] = true;
     svetlu({ t: 'ton', trubica: trubica + 1, on: true, v });
     tony.push(t); if (tony.length > 400) tony.splice(0, tony.length - 400);
@@ -71,19 +79,18 @@
     let c = ludia.get(m.id);
     if (!c && (m.t === 'som' || m.t === 'on')) {
       if (ludia.size >= MAX_LUDI) return sp.posli({ t: 'plno', id: m.id });
-      const obsadene = Array(TRUBIC).fill(0); for (const x of ludia.values()) obsadene[x.trubica]++;
-      const najmenej = Math.min(...obsadene), volne = obsadene.flatMap((x, i) => (x === najmenej ? [i] : []));
-      c = { trubica: volne[Math.floor(Math.random() * volne.length)], ton: null, k: null, zetony: 12, cas: teraz() }; ludia.set(m.id, c); pocet();
+      c = { pas: null, ton: null, k: null, zetony: 12, cas: teraz() }; ludia.set(m.id, c); pocet();
     }
     if (!c) return;
     c.videny = teraz();
-    if (m.t === 'som') sp.posli({ t: 'vitaj', id: m.id, trubica: c.trubica + 1, ludi: ludia.size });
+    if (m.t === 'som') sp.posli({ t: 'vitaj', id: m.id, ludi: ludia.size });
     else if (m.t === 'on') {
       const v = Math.max(-3, Math.min(3, Math.round(+m.v) || 0)), drzi = c.ton && c.ton.do === null && c.k === m.k; // to isté číslo stlačenia = stále drží
       if (drzi) { c.ton.obnovene = teraz(); if (c.ton.v === v) return; }
       c.zetony = Math.min(12, c.zetony + (teraz() - c.cas) / 1000 * 12); c.cas = teraz(); if (c.zetony < 1) return; c.zetony--; // najviac 12 tónov za sekundu
       if (drzi) return posun(c.ton, v);
-      pusti(c.ton); c.k = m.k; c.ton = zahraj(c.trubica, v);
+      pusti(c.ton); c.k = m.k; c.pas = vyberPas(c.pas); c.ton = zahraj(c.pas, v);
+      sp.posli({ t: 'pas', id: m.id, k: +m.k || 0, pas: c.pas }); // mobil si na pozadí rozsvieti ten istý pás
     } else if (m.t === 'off') pusti(c.ton);
     else if (m.t === 'koniec') { pusti(c.ton); ludia.delete(m.id); pocet(); }
   }
@@ -127,36 +134,18 @@
   let pokoj; const hyb = () => { document.body.classList.remove('tiche'); clearTimeout(pokoj); pokoj = setTimeout(() => { if (zvuk) document.body.classList.add('tiche'); }, 3000); };
   addEventListener('mousemove', hyb); addEventListener('keydown', hyb); hyb();
   const klavesy = {};
-  addEventListener('keydown', (e) => { const i = +e.key - 1; if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(i >= 0 && i < TRUBIC) || klavesy[i]) return; klavesy[i] = zahraj(i); });
+  addEventListener('keydown', (e) => { const i = +e.key - 1; if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !(i >= 0 && i < TRUBIC) || klavesy[i]) return; klavesy[i] = zahraj(vyberPas(null, i)); });
   addEventListener('keyup', (e) => { const i = +e.key - 1; if (klavesy[i]) { pusti(klavesy[i]); klavesy[i] = null; } });
   addEventListener('blur', () => { for (const i in klavesy) { pusti(klavesy[i]); klavesy[i] = null; } });
 
-  // ---------- Obraz: 8 hadíc rastie z pódia. Zľava doprava = Astera 1 až 8. ----------
-  const c = $('c'), g = c.getContext('2d', { alpha: false, willReadFrequently: true }), N = 120, HORE = 1100; // ms, kým svetlo vybehne hadicou
+  // ---------- Obraz: 30 pásov rastie z pódia, tvar je v scena.js. Zľava doprava nad Asterami 1 až 8. ----------
+  const c = $('c'), g = c.getContext('2d', { alpha: false });
   const VSTUP = LIVE ? 250 : 0;                                                  // ms, kým prejde Asterou pod plátnom
-  const KONCE = [[.17, .72], [.27, .52], [.355, .24], [.455, .08], [.55, .11], [.64, .25], [.735, .5], [.85, .68]];
-  let W, H, hadice = [], ohyb = Array(TRUBIC).fill(0); // ohyb: -1 až 1, konáre idú hore a dole za gombíkom
-  function rozmer() {
-    const dpr = devicePixelRatio || 1, bod = Math.max(3, Math.round(innerWidth * dpr / (innerWidth > innerHeight ? 240 : 110))) / dpr; // bod = celý počet pixelov displeja
-    W = c.width = Math.ceil(innerWidth / bod); H = c.height = Math.ceil(innerHeight / bod); c.style.width = `${W * bod}px`; c.style.height = `${H * bod}px`;
-    const m = Math.max(1, Math.round(bod * dpr * 0.2)) / dpr;
-    $('sito').style.background = `linear-gradient(90deg,transparent ${bod - m}px,#000 0) 0 0/${bod}px 100%,linear-gradient(transparent ${bod - m}px,#000 0) 0 0/100% ${bod}px`;
-  }
-  function ohni() {
-    hadice = KONCE.map(([ex, ey], i) => {
-      const z = ohyb[i], X = ex * W, Y = Math.max(.03, ey - z * .13) * H, sx = W * (.5 + (i - 3.5) * .012), sy = H + 3, c1 = [W * (.5 + (ex - .5) * .12), H * .62], c2 = [X + (W * .5 - X) * .35, Y + H * .16], b = [];
-      for (let j = 0; j <= N; j++) { const u = j / N, v = 1 - u, vl = Math.sin(u * 20 + i) * W * (.007 + .009 * Math.abs(z)) * Math.sin(u * Math.PI); b.push([v ** 3 * sx + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u ** 3 * X + vl, v ** 3 * sy + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u ** 3 * Y]); }
-      return b;
-    });
-  }
+  let W, H; const pasy = [], ohyb = Array(PASOV).fill(0), paka = Array(TRUBIC).fill(0); // ohyb: -1 až 1, pásy idú hore a dole za gombíkom; paka = to isté pre ovládače v Resolume
+  function rozmer() { [W, H] = window.UNITY_SCENA.rozmer([c], $('sito')); pasy.length = 0; }
   addEventListener('resize', rozmer); rozmer();
 
-  const R = 232, G = 57, B = 31, iskry = [], hladina = new Float32Array(TRUBIC), bieleVsetky = Array.from({ length: TRUBIC }, () => new Float32Array(N + 1));
-  // Kde je tón práve rozsvietený: 0 = začiatok hadice, 1 = koniec. Krátke ťuknutie je krátky pulz, držanie súvislé svetlo.
-  function usek(t, cas, dlzka) {
-    const hlava = (cas - t.od) / dlzka, koniec = t.do === null ? cas : Math.max(t.do, t.od + 170);
-    return [Math.max(0, (cas - koniec) / dlzka), hlava];
-  }
+  const R = 232, G = 57, B = 31, iskry = [], hladina = new Float32Array(PASOV), bieleVsetky = Array.from({ length: PASOV }, () => new Float32Array(N + 1));
   // Konár preberá farbu z Resolume: odtien = posledná farba pixelu, prevzate = 0 (červená) až 1 (celá farba). Po zhasnutí sa červená vráti asi za sekundu.
   const odtien = new Float32Array(TRUBIC * BODOV * 3), prevzate = new Float32Array(TRUBIC * BODOV);
   function preberFarby(dt, ide) {
@@ -167,25 +156,32 @@
     }
   }
   const zafarbeny = (i) => prevzate.subarray(i * BODOV, (i + 1) * BODOV).some((x) => x > 0);
-  function farbaKonara(i, j, vlastna, svetlejsia = 0) { // bod j na konári i; vlastna = farba bez Resolume
-    const n = i * BODOV + Math.min(BODOV - 1, Math.floor(j / N * BODOV)), w = prevzate[n];
-    return vlastna.map((c, k) => { const o = odtien[n * 3 + k]; return Math.round(c + (o + (255 - o) * svetlejsia - c) * w); });
+  const VLASTNE = [[[R, G, B], 0], [[255, 150, 110], .5], [[255, 200, 180], .75], [[255, 60, 30], 0]], farby = []; // farba bez Resolume a o koľko je tá z Resolume svetlejšia: pás, vlnky, okolie tónu, iskry
+  const bodPixelu = (j) => Math.min(BODOV - 1, Math.floor(j / N * BODOV));
+  function farbaKonara(tr, j, druh) { // bod j na páse nad trubicou tr. Počíta sa raz za snímku pre všetky pásy nad trubicou.
+    const n = tr * BODOV + bodPixelu(j), kluc = druh * prevzate.length + n; if (farby[kluc]) return farby[kluc];
+    const [vlastna, svetlejsia] = VLASTNE[druh], w = prevzate[n];
+    return farby[kluc] = vlastna.map((c, k) => { const o = odtien[n * 3 + k]; return Math.round(c + (o + (255 - o) * svetlejsia - c) * w); }).join();
   }
 
+  const jadro = (p, j) => { const s = j < N * .4 ? 1 : 2; g.fillRect(Math.round(p[0] - s / 2), Math.round(p[1] - 1), s, 2); }; // v kmeni tenšie, aby bolo vidno jednotlivé pásy
   // Svetlo z Resolume cez vlastný obraz konára. Čierna = priehľadná, takže bez klipu sa nič nemení.
-  function kresliPixely(b, i) {
-    const farba = (j) => { // plynulý prechod medzi stredmi pixelov
+  function farbyPixelov(tr) { // farba v každom bode pásu, plynulý prechod medzi stredmi pixelov
+    return Array.from({ length: N + 1 }, (_, j) => {
       const x = Math.max(0, Math.min(BODOV - 1, j / N * BODOV - .5)), p = Math.floor(x), q = Math.min(BODOV - 1, p + 1), f = x - p;
-      const c = [0, 1, 2].map((k) => pixely[(i * BODOV + p) * 3 + k] * (1 - f) + pixely[(i * BODOV + q) * 3 + k] * f), sila = Math.max(...c);
+      const c = [0, 1, 2].map((k) => pixely[(tr * BODOV + p) * 3 + k] * (1 - f) + pixely[(tr * BODOV + q) * 3 + k] * f), sila = Math.max(...c);
       return sila < 3 ? null : [c.map((v) => Math.round(v / sila * 255)).join(), sila / 255];
-    };
+    });
+  }
+  function kresliPixely(b, farba, biele) {
     g.lineCap = 'butt';
-    for (let j = 0; j < N; j += 4) {
-      const f = farba(j + 2); if (!f) continue;
-      for (const [sirka, a] of [[9, .22], [4.5, .5]]) { g.beginPath(); for (let k = j; k <= j + 4; k++) g.lineTo(b[k][0], b[k][1]); g.lineWidth = sirka; g.strokeStyle = `rgba(${f[0]},${a * f[1]})`; g.stroke(); }
+    for (let j = 0; j < N; j += 6) {
+      const f = farba[j + 3]; if (!f) continue;
+      g.beginPath(); for (let k = j; k <= j + 6; k++) g.lineTo(b[k][0], b[k][1]);
+      for (const [sirka, a] of [[6, .2], [3, .45]]) { g.lineWidth = sirka; g.strokeStyle = `rgba(${f[0]},${a * f[1]})`; g.stroke(); }
     }
     g.lineCap = 'round'; g.globalCompositeOperation = 'source-over'; // jadro má presnú farbu z Resolume, nemieša sa s červenou; ťuknutie človeka ostáva navrchu
-    for (let j = 0; j <= N; j++) { const f = farba(j); if (f && !bieleVsetky[i][j]) { g.fillStyle = `rgba(${f[0]},${f[1]})`; g.fillRect(Math.round(b[j][0] - 1), Math.round(b[j][1] - 1), 2, 2); } }
+    for (let j = 0; j <= N; j++) { const f = farba[j]; if (f && !biele[j]) { g.fillStyle = `rgba(${f[0]},${f[1]})`; jadro(b[j], j); } }
     g.globalCompositeOperation = 'lighter';
   }
   const pokojne = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -195,39 +191,46 @@
     const dt = Math.min(.05, (cas - minule) / 1000); minule = cas;
     while (tony.length && tony[0].do !== null && cas - tony[0].do > HORE + VSTUP + 400) tony.shift();
     const u = zvuk ? zvuk.urovne() : null;
+    const krok = (drzany) => 1 - Math.exp(-dt * (drzany ? 12 : 2.5)); // späť do stredu rovnako pomaly ako krúžok na mobile
     for (let i = 0; i < TRUBIC; i++) {
       const drzany = tony.findLast((t) => t.trubica === i && t.do === null);
-      ohyb[i] += ((drzany ? drzany.v / 3 : 0) - ohyb[i]) * (1 - Math.exp(-dt * (drzany ? 12 : 2.5))); // späť do stredu rovnako pomaly ako krúžok na mobile
+      paka[i] += ((drzany ? drzany.v / 3 : 0) - paka[i]) * krok(drzany);
       if (drzany || !vratit[i] || cas - vratene[i] < 33) continue;
-      vratene[i] = cas; vratit[i] = Math.abs(ohyb[i]) >= .01; svetlu({ t: 'v', trubica: i + 1, v: vratit[i] ? ohyb[i] * 3 : 0 });
+      vratene[i] = cas; vratit[i] = Math.abs(paka[i]) >= .01; svetlu({ t: 'v', trubica: i + 1, v: vratit[i] ? paka[i] * 3 : 0 });
     }
-    ohni();
-    for (let i = 0; i < TRUBIC; i++) { // hudba hýbe svetlom, aj keď nikto nehrá; bez hudby pomaly dýcha
-      const ciel = u ? u[i] : .22 + .12 * Math.sin(cas / 1400 + i * .8); hladina[i] += (ciel - hladina[i]) * (ciel > hladina[i] ? .5 : .12);
+    for (let i = 0; i < PASOV; i++) {
+      const drzany = tony.findLast((t) => t.pas === i && t.do === null), z = ohyb[i];
+      ohyb[i] += ((drzany ? drzany.v / 3 : 0) - z) * krok(drzany); if (Math.abs(ohyb[i]) < .003) ohyb[i] = 0;
+      if (!pasy[i] || ohyb[i] !== z) pasy[i] = window.UNITY_SCENA.pas(i, W, H, ohyb[i]);
     }
-    const ide = cas - pixelyCas < 2000; preberFarby(dt, ide); // Resolume mlčí 2 s: ostane len vlastný obraz
+    for (let i = 0; i < PASOV; i++) { // hudba hýbe svetlom, aj keď nikto nehrá; bez hudby pomaly dýcha
+      const x = i / (PASOV - 1) * (TRUBIC - 1), p = Math.floor(x), ciel = u ? u[p] + ((u[p + 1] ?? u[p]) - u[p]) * (x - p) : .22 + .12 * Math.sin(cas / 1400 + i * .22); hladina[i] += (ciel - hladina[i]) * (ciel > hladina[i] ? .5 : .12);
+    }
+    const ide = cas - pixelyCas < 2000; preberFarby(dt, ide); farby.length = 0; // Resolume mlčí 2 s: ostane len vlastný obraz
     g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter'; g.lineCap = g.lineJoin = 'round';
-    hadice.forEach((b, i) => {
-      const h = hladina[i], jas = .16 + .84 * h, biele = bieleVsetky[i]; biele.fill(0); let zije = 0;
-      for (const t of tony) if (t.trubica === i) {
+    pasy.forEach((b, i) => {
+      const tr = trubicaPasu(i), h = hladina[i], jas = .16 + .84 * h, biele = bieleVsetky[i]; biele.fill(0); let zije = 0;
+      for (const t of tony) if (t.pas === i) {
         const [od, po] = usek(t, cas - VSTUP, HORE); if (po <= 0 || od > 1.05) continue; zije = Math.max(zije, 1);
         for (let j = Math.max(0, Math.floor(od * N)); j <= Math.min(N, po * N); j++) biele[j] = Math.max(biele[j], t.do === null ? .78 + .22 * Math.sin(cas / 70 - j * .35) : 1);
-        if (po >= 1 && od <= 1 && !pokojne) for (let k = 0; k < 2; k++) if (Math.random() < dt * 45) { const [x, y] = b[N], a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = W * (.05 + Math.random() * .13); iskry.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 1, f: farbaKonara(i, N, [255, 60, 30]) }); }
+        if (po >= 1 && od <= 1 && !pokojne) for (let k = 0; k < 2; k++) if (Math.random() < dt * 45) { const [x, y] = b[N], a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = W * (.05 + Math.random() * .13); iskry.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 1, f: farbaKonara(tr, N, 3).split(',').map(Number) }); }
       }
-      const ciara = (od, po, sirka, farba) => { g.beginPath(); for (let j = od; j <= po; j++) g.lineTo(b[j][0], b[j][1]); g.lineWidth = sirka; g.strokeStyle = farba; g.stroke(); };
-      const zafarb = zafarbeny(i);
-      const vlastna = (od, po, sirka, a) => { // vo farbe konára; po kúskoch len vtedy, keď ju mení Resolume
+      const ciara = (od, po, sirka, farba) => { g.beginPath(); for (let j = od; j < po; j += 3) g.lineTo(b[j][0], b[j][1]); g.lineTo(b[po][0], b[po][1]); g.lineWidth = sirka; g.strokeStyle = farba; g.stroke(); };
+      const zafarb = zafarbeny(tr);
+      const vlastna = (od, po, sirka, a) => { // vo farbe pásu; po kúskoch len tam, kde ju mení Resolume
         if (!zafarb) return ciara(od, po, sirka, `rgba(${R},${G},${B},${a})`);
-        g.lineCap = 'butt'; for (let j = od; j < po; j += 4) ciara(j, Math.min(po, j + 4), sirka, `rgba(${farbaKonara(i, Math.min(po, j + 2), [R, G, B])},${a})`); g.lineCap = 'round';
+        g.lineCap = 'butt';
+        for (let j = od; j < po;) { const f = farbaKonara(tr, j, 0); let k = j + 1; while (k < po && farbaKonara(tr, k, 0) === f) k++; ciara(j, k, sirka, `rgba(${f},${a})`); j = k; }
+        g.lineCap = 'round';
       };
-      vlastna(0, N, 9 + 6 * h, .05 + .10 * h + .05 * zije); vlastna(0, N, 4.5, .10 + .16 * h); vlastna(0, N, 1.6, Math.min(1, jas + .25 * zije));
+      vlastna(0, N, 5 + 3 * h, .04 + .07 * h + .05 * zije); vlastna(0, N, 3, .06 + .10 * h); vlastna(0, N, 1.2, Math.min(1, jas + .25 * zije));
       // vlnky hudby bežia hadicou nahor
-      if (u) for (let j = 0; j <= N; j += 1) { const w = Math.max(0, Math.sin(cas / 260 - j * .16 + i)) ** 6 * h; if (w > .08) { g.fillStyle = `rgba(${farbaKonara(i, j, [255, 150, 110], .5)},${w * .8})`; g.fillRect(Math.round(b[j][0] - .5), Math.round(b[j][1] - .5), 1, 1); } }
-      for (let j = 0; j <= N; j++) if (biele[j]) { let k = j; while (k < N && biele[k + 1]) k++; vlastna(j, k, 7, .4); ciara(j, k, 3.4, `rgba(${farbaKonara(i, j, [255, 200, 180], .75)},.35)`); for (let q = j; q <= k; q++) { g.fillStyle = `rgba(255,255,255,${biele[q]})`; g.fillRect(Math.round(b[q][0] - 1), Math.round(b[q][1] - 1), 2, 2); } j = k; }
+      if (u) for (let j = 0; j <= N; j += 1) { const w = Math.max(0, Math.sin(cas / 260 - j * .16 + i)) ** 6 * h; if (w > .08) { g.fillStyle = `rgba(${farbaKonara(tr, j, 1)},${w * .8})`; g.fillRect(Math.round(b[j][0] - .5), Math.round(b[j][1] - .5), 1, 1); } }
+      for (let j = 0; j <= N; j++) if (biele[j]) { let k = j; while (k < N && biele[k + 1]) k++; vlastna(j, k, 7, .4); ciara(j, k, 3.4, `rgba(${farbaKonara(tr, j, 2)},.35)`); for (let q = j; q <= k; q++) { g.fillStyle = `rgba(255,255,255,${biele[q].toFixed(2)})`; jadro(b[q], q); } j = k; }
     });
-    if (ide) hadice.forEach(kresliPixely);
-    for (let i = iskry.length - 1; i >= 0; i--) { const p = iskry[i]; p.z -= dt * .75; if (p.z <= 0) { iskry.splice(i, 1); continue; } p.vy += H * .16 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.fillStyle = `rgba(${p.f.map((x, k) => Math.round(x + (255 - x) * p.z ** (k === 2 ? 2 : 1)))},${p.z})`; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
-    if (iskry.length > 1500) iskry.splice(0, iskry.length - 1500);
+    if (ide) { const f = Array.from({ length: TRUBIC }, (_, tr) => farbyPixelov(tr)); pasy.forEach((b, i) => kresliPixely(b, f[trubicaPasu(i)], bieleVsetky[i])); }
+    for (let i = iskry.length - 1; i >= 0; i--) { const p = iskry[i]; p.z -= dt * .75; if (p.z <= 0) { iskry.splice(i, 1); continue; } p.vy += H * .16 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.fillStyle = `rgba(${p.f.map((x, k) => Math.round(x + (255 - x) * p.z ** (k === 2 ? 2 : 1)))},${p.z.toFixed(2)})`; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
+    if (iskry.length > 700) iskry.splice(0, iskry.length - 700);
   }
   requestAnimationFrame(snimka);
 

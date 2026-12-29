@@ -1,7 +1,7 @@
 // MOBIL: celý displej je jeden gombík. Ťuknutie = krátky tón, držanie = ťahavý tón, posun prsta hore a dole = vyšší a nižší tón.
 // Zámerne bez modulov a novej syntaxe (ES2015), aby to bežalo aj na starších telefónoch.
 //   mobil -> plátno: som (každé 4 s), on {k = číslo stlačenia, v = poloha gombíka -3 až 3} (počas držania každú sekundu a pri posune), off, koniec
-//   plátno -> mobil: vitaj {trubica, ludi}, ludi, kto (ohlás sa), plno
+//   plátno -> mobil: vitaj {ludi}, pas {k, pas = ktorý pás hrá toto stlačenie, 0 až 29}, ludi, kto (ohlás sa), plno
 (function () {
   'use strict';
   var $ = function (i) { return document.getElementById(i); }, telo = document.body;
@@ -12,7 +12,7 @@
   document.documentElement.lang = SK ? 'sk' : 'en';
   var kod = (/[?&]s=([0-9][A-Z0-9]{4,8})\b/.exec(location.search) || [])[1];
 
-  // Náhodné číslo telefónu, aby po výpadku ostal na svojej trubici. Nič iné sa neukladá.
+  // Náhodné číslo telefónu, aby po výpadku ostal tým istým hráčom. Nič iné sa neukladá.
   var id = ''; try { id = sessionStorage.getItem('unity-id') || ''; } catch (e) { /* ide aj bez */ }
   if (!/^[a-z0-9]{8,24}$/.test(id)) { id = ''; while (id.length < 14) id += Math.random().toString(36).slice(2, 9); id = id.slice(0, 14); try { sessionStorage.setItem('unity-id', id); } catch (e) { /* ide aj bez */ } }
 
@@ -56,7 +56,7 @@
     if (!ide()) return; // tóny sa neodkladajú na neskôr
     ton(); clearInterval(opakuj); opakuj = setInterval(ton, 1000);
   }
-  function pust() { if (!drzi) return; drzi = false; y0 = null; vratSa(); clearInterval(opakuj); if (sp) sp.posli({ t: 'off', id: id }); popis(); }
+  function pust() { if (!drzi) return; drzi = false; y0 = null; vratSa(); zhasni(); clearInterval(opakuj); if (sp) sp.posli({ t: 'off', id: id }); popis(); }
   var g = $('gombik'), prsty = {}, hybe = null; // hybe = prst, ktorý posúva
   function ziadny() { for (var p in prsty) return false; return true; }
   function pustPrst(e) { delete prsty[e.pointerId]; if (ziadny()) pust(); }
@@ -84,6 +84,32 @@
   var zamok = null; // displej nezhasne, ak to telefón dovolí
   function nezhasni() { if (!zamok && navigator.wakeLock) { zamok = true; navigator.wakeLock.request('screen').then(function (z) { zamok = z; z.onrelease = function () { zamok = null; }; }, function () { zamok = null; }); } }
 
+  // ---------- Pozadie: tá istá scéna ako na plátne. Svieti len pás, na ktorom hrá tento mobil. ----------
+  var S = window.UNITY_SCENA, tony = [], W, H, bezi = false; // tony: { pas, od, do (null = držím), z = ohyb }
+  function kresliPlan() {
+    var r = S.rozmer([$('plan'), $('svetlo')], $('sito')), g = $('plan').getContext('2d'); W = r[0]; H = r[1];
+    g.fillStyle = 'rgb(82,35,28)';
+    for (var i = 0; i < S.PASOV; i++) S.pas(i, W, H, 0).forEach(function (p) { g.fillRect(Math.round(p[0] - 0.5), Math.round(p[1] - 1), 1, 2); });
+  }
+  window.addEventListener('resize', kresliPlan); kresliPlan();
+  function rozsviet(m) {
+    if (!(m.pas >= 0 && m.pas < S.PASOV && m.pas % 1 === 0)) return;
+    zhasni(); var t = performance.now(); tony.push({ pas: m.pas, od: t, do: drzi && m.k === k ? null : t, z: 0 }); // odpoveď mohla prísť až po pustení
+    if (!bezi) { bezi = true; requestAnimationFrame(svieti); }
+  }
+  function zhasni() { tony.forEach(function (t) { if (t.do === null) t.do = performance.now(); }); }
+  function svieti(cas) { // kreslí sa len vtedy, keď niečo svieti
+    var g = $('svetlo').getContext('2d'); g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
+    tony = tony.filter(function (t) { return S.usek(t, cas, S.HORE)[0] < 1; });
+    tony.forEach(function (t) {
+      t.z += ((t.do === null ? v / 3 : 0) - t.z) * (t.do === null ? 0.2 : 0.04);
+      var u = S.usek(t, cas, S.HORE), od = Math.floor(u[0] * S.N), po = Math.max(-1, Math.min(S.N, Math.floor(u[1] * S.N))), b = S.pas(t.pas, W, H, t.z).slice(od, po + 1);
+      [[7, 'rgba(232,57,31,.4)'], [3.4, 'rgba(255,120,90,.6)']].forEach(function (c) { g.beginPath(); b.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineWidth = c[0]; g.strokeStyle = c[1]; g.stroke(); });
+      g.fillStyle = '#fff'; b.forEach(function (p) { g.fillRect(Math.round(p[0] - 1), Math.round(p[1] - 1), 2, 2); });
+    });
+    bezi = tony.length > 0; if (bezi) requestAnimationFrame(svieti);
+  }
+
   // ---------- Hadica visí zhora, v strede sa zatočí do slučky (gombík) a padá ďalej ----------
   function kresli() {
     var W = window.innerWidth, vyska = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), box = $('hadica'), b = [], i, u, a, r;
@@ -98,6 +124,7 @@
       var c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px';
       g.scale(dpr, dpr); g.lineCap = g.lineJoin = 'round';
       function ciara(sirka, farba) { g.beginPath(); b.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineWidth = sirka; g.strokeStyle = farba; g.stroke(); }
+      if (!v[1]) { g.fillStyle = 'rgba(0,0,0,.6)'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); } // tmavý stred, aby sa text čítal aj cez pozadie
       if (v[1]) { ciara(54, 'rgba(' + v[0] + ',' + 0.1 * v[1] + ')'); ciara(30, 'rgba(' + v[0] + ',' + 0.2 * v[1] + ')'); }
       ciara(v[1] === 0.5 ? 9 : 15, 'rgb(' + v[0] + ')'); ciara(5, 'rgba(' + v[2] + ',' + v[3] + ')'); box.appendChild(c);
     });
@@ -106,13 +133,14 @@
 
   // ---------- Spojenie ----------
   if (kod) {
-    sp = window.unitySpojenie({ kod: kod, plato: false,
+    sp = window.unitySpojenie({ kod: kod, plato: false, id: id,
       stav: function (ano) { spojene = ano; if (ano) { bolo = true; som(); } else vsetkoPust(); popis(); },
       sprava: function (m) {
         if (m.t === 'kto') setTimeout(som, Math.random() * 400);
         else if (m.t === 'ludi') ludi = +m.ludi || 0;
         else if (m.id === id && m.t === 'plno') plno = true;
         else if (m.id === id && m.t === 'vitaj') { plno = false; vitany = Date.now(); ludi = +m.ludi || 0; }
+        else if (m.id === id && m.t === 'pas') rozsviet(m);
         popis();
       } });
     setInterval(function () { som(); popis(); }, 4000);
