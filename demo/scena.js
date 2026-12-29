@@ -4,11 +4,11 @@ window.UNITY_SCENA = (function () {
   'use strict';
   var PASOV = 30, N = 120, HORE = 1100; // N = bodov na páse, HORE = ms, kým svetlo vybehne pásom
 
-  // Pás i na obraze W × H, zľava doprava. z = ohyb za gombíkom, -1 až 1. Bod 0 = pri pódiu, bod N = koniec.
+  // Pás i na obraze W × H, zľava doprava. Všetky vychádzajú z jedného bodu dole v strede. z = ohyb za gombíkom, -1 až 1. Bod 0 = pri pódiu, bod N = koniec.
   function pas(i, W, H, z) {
     var s = i / (PASOV - 1) * 2 - 1, d = Math.abs(s), kratsi = [0, 0.2, 0.09, 0.3][i % 4] * (1 - 0.55 * d); // susedné pásy sú rôzne dlhé, konce sa neprekrývajú
-    var X = (0.5 + s * 0.37) * W, Y = Math.max(0.03, 0.07 + 0.68 * Math.pow(d, 1.6) + kratsi - z * 0.13) * H, sx = W * (0.5 + s * 0.1), sy = H + 3;
-    var ax = W * (0.5 + s * 0.09), ay = H * 0.62, bx = X + (W * 0.5 - X) * 0.35, by = Y + (H - Y) * 0.22, b = [];
+    var X = (0.5 + s * 0.37) * W, Y = Math.max(0.03, 0.07 + 0.68 * Math.pow(d, 1.6) + kratsi - z * 0.13) * H, sx = W * 0.5, sy = H - 1;
+    var ax = W * (0.5 + s * 0.19), ay = H * 0.74, bx = X + (W * 0.5 - X) * 0.35, by = Y + (H - Y) * 0.22, b = [];
     for (var j = 0; j <= N; j++) {
       var u = j / N, v = 1 - u, vlna = Math.sin(u * 16 + i * 0.35) * W * (0.005 + 0.009 * Math.abs(z)) * Math.sin(u * Math.PI);
       b.push([v * v * v * sx + 3 * v * v * u * ax + 3 * v * u * u * bx + u * u * u * X + vlna, v * v * v * sy + 3 * v * v * u * ay + 3 * v * u * u * by + u * u * u * Y]);
