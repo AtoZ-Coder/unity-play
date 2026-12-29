@@ -33,7 +33,7 @@ Buttons: http://localhost:8090/ Statistics: http://localhost:8090/admin
 
 1. Resolume, Preferences, OSC: turn on OSC input, port 7000.
 2. Clips: layers 1 to 8, clip 1 = CHASE, clip 2 = FLASH. Layer 9, clip 1 = WAVE. Layer 11, clip 1 = AUTO.
-3. Resolume, Lumiverse for the virtual stage: target IP 127.0.0.1, Subnet 0, Universe 0. 8 columns x 16 px RGB = 384 channels.
+3. Resolume, Lumiverse for the virtual stage: see "Resolume on the strips" below.
 4. `npm start`, open /admin, press TEST FLASH, then LIVE. The show starts paused.
 
 Art-Net OFF in the terminal: Resolume holds port 6454. Turn off Art-Net input in Resolume. If it stays off, run the server on another computer and set `RESOLUME_HOST` in `server/.env`. Art-Net ON but no universe on /admin: check the target IP.
@@ -53,20 +53,33 @@ Make CHASE 250 ms long: the picture waits that long for the light to cross the t
 
 ### 30 strips on the screen, 8 tubes in Resolume
 
-Every press gets a random free strip, so 30 people can play at once, each on their own. With more people than strips they share. Each tube has the 3 or 4 strips above it, left to right, so for Resolume nothing changed: a press on any of them is a note on that tube. The phone shows the same scene, dark, and lights only the strip it plays.
+Every press gets a random free strip, so 30 people can play at once, each on their own. With more people than strips they share. Each tube has the 3 or 4 strips above it, left to right. A press on any of them is a note on that tube:
 
-### Resolume on the branches
+| Tube | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| Strips | 1-4 | 5-8 | 9-12 | 13-15 | 16-19 | 20-23 | 24-27 | 28-30 |
 
-Resolume sees the big screen as 8 branches of 16 RGB pixels. All strips above a tube show the same branch. The strip, its glow and its sparks take the colour you send, pixel by pixel. Black is transparent: about a second later the picture is red again.
+ The phone shows the same scene, dark, and lights only the strip it plays.
+
+### Resolume on the strips
+
+Each of the 30 strips has 16 RGB pixels of its own, 1440 channels in 3 universes. The strip, its glow and its sparks take the colour you send, pixel by pixel. Black is transparent: about a second later the strip has its own colours again.
 
 1. Fixture: 16 pixels in a line, RGB, 48 channels. Pixel 1 is at the stage, pixel 16 at the tip.
-2. A Lumiverse of its own, 8 fixtures, branch 1 (left) to 8. Start channels 1, 49, 97, 145, 193, 241, 289, 337.
-3. Target: the computer with `server/` (127.0.0.1 on the same Mac), Subnet 0, Universe 0.
-4. In the composition put the 8 strips straight above the 8 tubes. A line moving up then leaves the tube and goes on in the branch.
+2. Three Lumiverses, 10 fixtures in each, from left to right. Start channels in each: 1, 49, 97, 145, 193, 241, 289, 337, 385, 433.
 
-With the music on, light on the branches also plays: each branch has its instrument, a line moving up plays higher notes, brighter is louder. Light that stands still fades out after 4 seconds and plays again when it moves. These notes never go back to Resolume.
+   | Subnet 0 | Strips |
+   |---|---|
+   | Universe 0 | 1 to 10 |
+   | Universe 1 | 11 to 20 |
+   | Universe 2 | 21 to 30 |
 
-/admin shows Art-Net frames per second. The page draws a tap by itself too, so leave the branch part of CHASE and HOLD black, or a tap shows and plays twice.
+3. Target of all three: the computer with `server/` (127.0.0.1 on the same Mac).
+4. In the composition put the strips above their tubes, table above. A line moving up then leaves the tube and goes on in the strips.
+
+With the music on, light on the strips also plays: the strips above one tube share its instrument, a line moving up plays higher notes, brighter is louder. Light that stands still fades out after 4 seconds and plays again when it moves. These notes never go back to Resolume.
+
+/admin shows Art-Net frames per second. The page draws a tap by itself too, so leave the strip part of CHASE and HOLD black, or a tap shows and plays twice.
 
 Same code, two ways to run it:
 

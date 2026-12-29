@@ -110,12 +110,12 @@ The columns start at the bottom edge of the picture. The real tubes lie on the f
 WebSocket `ws://localhost:8090/pixels`:
 
 - text message: JSON, for example `{"t":"state","state":"live","players":12,"url":"<address for the QR code>"}`
-- binary message: 4 bytes frame number (unsigned, little endian), then 384 bytes of colour
+- binary message: 4 bytes frame number (unsigned, little endian), then 1440 bytes of colour
 
-Colour order: column 1 pixel 1 R G B, column 1 pixel 2 R G B, up to column 8 pixel 16. Pixel 1 is at the bottom.
+Colour order: strip 1 pixel 1 R G B, strip 1 pixel 2 R G B, up to strip 30 pixel 16. Pixel 1 is at the bottom. On Art-Net: 3 universes, 10 strips each.
 
 ```js
-// v = column 0..7, p = pixel 0..15, c = 0..2
+// v = strip 0..29, p = pixel 0..15, c = 0..2
 const value = bytes[4 + (v * 16 + p) * 3 + c];
 ```
 
@@ -126,7 +126,7 @@ const value = bytes[4 + (v * 16 + p) * 3 + c];
 
 A first version of this input exists: `docs/portfolio-live-input.patch`, made for the portfolio repo. It uses an older layout and a different connection. Reuse the shader part, replace the data part.
 
-The scene has 13 LED trees, the show has 8 columns. For demo mode pick 8 trees or build 8 simple ones. Your call.
+The scene has 13 LED trees, the light data has 30 strips. Pick a strip for each tree. Your call.
 
 ### Recorded show
 A file in the same format as the live data, 60 to 90 seconds, looped. Adam records it from Resolume. Until then use generated test data.

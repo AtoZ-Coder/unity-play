@@ -2,7 +2,8 @@
 import dgram from 'node:dgram';
 import { COLORS, SLOTS } from './game.mjs';
 
-export const PIXELS = 16, FRAME = SLOTS * PIXELS * 3; // 384 bytes: column by column, pixel 1 at the bottom, RGB
+// The picture: 30 strips x 16 pixels, strip by strip, pixel 1 at the bottom, RGB. On Art-Net 10 strips per universe, so 3 universes.
+export const STRIPS = 30, PIXELS = 16, FRAME = STRIPS * PIXELS * 3, PART = 10 * PIXELS * 3;
 
 const pad = (s) => { const b = Buffer.from(`${s}\0`); return Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); };
 const float = (x) => { const b = Buffer.alloc(4); b.writeFloatBE(x); return b; };
@@ -30,22 +31,29 @@ export function createResolume(host) {
   };
 }
 
-// Calls onFrame(384 bytes) for each Art-Net frame of the chosen universe.
-export function listenArtNet({ host, universe }, onFrame) {
-  const stats = { on: false, frames: 0, last: 0, universes: [] };
+// Joins the 3 universes, the first one is `universe`, and calls onFrame(1440 bytes), at most 100 times per second.
+export function listenArtNet({ host, universe, port = 6454 }, onFrame) {
+  const frame = Buffer.alloc(FRAME), seen = Array(FRAME / PART).fill(0);
+  let waiting = false;
+  function flush() {
+    waiting = false;
+    seen.forEach((at, i) => { if (Date.now() - at > 2000) frame.fill(0, i * PART, (i + 1) * PART); }); // a universe that went silent goes black
+    stats.frames++; stats.last = Date.now();
+    onFrame(Buffer.from(frame));
+  }
+  const stats = { on: false, frames: 0, last: 0, universes: [], close: () => udp.close() };
   const udp = dgram.createSocket({ type: 'udp4', reuseAddr: true }); // Resolume on the same computer may hold the port too
   udp.on('message', (m, from) => {
     if (m.length < 18 || m.toString('latin1', 0, 8) !== 'Art-Net\0' || m.readUInt16LE(8) !== 0x5000) return;
-    const u = m.readUInt16LE(14);
-    if (!stats.universes.includes(u)) { stats.universes.push(u); console.log(`Art-Net: universe ${u} from ${from.address}${u === universe ? '' : ' (ignored)'}`); }
-    if (u !== universe) return;
-    const frame = Buffer.alloc(FRAME);
-    m.copy(frame, 0, 18, 18 + Math.min(FRAME, m.readUInt16BE(16)));
-    stats.frames++; stats.last = Date.now();
-    onFrame(frame);
+    const u = m.readUInt16LE(14), part = u - universe, ours = part >= 0 && part < seen.length;
+    if (!stats.universes.includes(u)) { stats.universes.push(u); console.log(`Art-Net: universe ${u} from ${from.address}${ours ? '' : ' (ignored)'}`); }
+    if (!ours) return;
+    m.copy(frame, part * PART, 18, 18 + Math.min(PART, m.readUInt16BE(16)));
+    seen[part] = Date.now();
+    if (!waiting) { waiting = true; setTimeout(flush, 10); } // the other universes of the same picture arrive meanwhile
   });
   udp.on('error', (e) => { stats.on = false; console.error(`Art-Net OFF: ${e.message}. Another program uses port 6454, see README.`); });
-  udp.bind(6454, host, () => { stats.on = true; console.log(`Art-Net: listening on ${host}:6454, universe ${universe}`); });
+  udp.bind(port, host, () => { stats.on = true; console.log(`Art-Net: listening on ${host}:${port}, universes ${universe} to ${universe + seen.length - 1}`); });
   return stats;
 }
 
@@ -58,7 +66,8 @@ export function createFakeLight(onFrame) {
   setInterval(() => {
     const now = Date.now(), frame = Buffer.alloc(FRAME);
     pulses = pulses.filter((p) => now - p.at < 2500);
-    for (let c = 0; c < SLOTS; c++) for (let y = 0; y < PIXELS; y++) {
+    for (let s = 0; s < STRIPS; s++) for (let y = 0; y < PIXELS; y++) {
+      const c = Math.floor(s * SLOTS / STRIPS); // the tube below this strip
       let k = held.has(c + 1) ? 0.8 : 0.05;
       for (const p of pulses) {
         if (p.slot && p.slot !== c + 1) continue;
@@ -66,7 +75,7 @@ export function createFakeLight(onFrame) {
         if (p.b === 'flash') k = Math.max(k, 1 - t / 0.4);
         else { const d = t * 16 - PIXELS - y; if (d >= 0) k = Math.max(k, 1 - d / 6); } // first second = tubes on the floor
       }
-      rgb[c].forEach((v, i) => { frame[(c * PIXELS + y) * 3 + i] = v * k; });
+      rgb[c].forEach((v, i) => { frame[(s * PIXELS + y) * 3 + i] = v * k; });
     }
     stats.frames++; stats.last = now;
     onFrame(frame);
