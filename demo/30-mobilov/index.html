@@ -75,10 +75,11 @@ async function hraj(ram) {
 
 // ---------- Plátno, potom mobily jeden po druhom ----------
 $('plato').src = `../index.html${location.search}`; // nie „../“: to náš server z localhost presmeruje na inú adresu a stránky by na seba nevideli
+const NEJDE = 'Plátno sa nevie pripojiť. Táto Wi-Fi asi blokuje porty 8884 a 8084. Skús internet z mobilu, alebo náš server: cd server && npm run fake, potom http://localhost:8090/demo/30-mobilov/';
 const zaciatok = Date.now(); let qr;
 while (!(qr = $('plato').contentDocument?.getElementById('qr'))?.firstElementChild) {
   await cakaj(100);
-  if (Date.now() - zaciatok > 10000) $('stav').textContent = 'Plátno sa nevie pripojiť. Táto Wi-Fi asi blokuje porty 8884 a 8084. Skús internet z mobilu, alebo náš server: cd server && npm run fake, potom http://localhost:8090/demo/30-mobilov/';
+  if (Date.now() - zaciatok > 10000) $('stav').textContent = NEJDE;
 }
 const adresa = qr.getAttribute('aria-label'); // to isté, čo je v QR kóde
 async function pridaj(i) {
@@ -93,7 +94,10 @@ const posuvnik = $('pocet').querySelector('input'); let ciel = 30;
 posuvnik.oninput = () => { $('pocet').querySelector('output').textContent = posuvnik.value; };
 posuvnik.onchange = () => { ciel = +posuvnik.value; };
 posuvnik.oninput(); posuvnik.onchange(); // prehliadač si po obnovení stránky môže pamätať iný počet
-setInterval(() => { $('stav').textContent = `Pripojené mobily: ${mobily.filter((r) => !r.contentDocument.body.classList.contains('stoji')).length} z ${ciel}`; }, 500);
+setInterval(() => {
+  const n = mobily.filter((r) => !r.contentDocument.body.classList.contains('stoji')).length;
+  $('stav').textContent = !n && ciel && Date.now() - zaciatok > 15000 ? NEJDE : `Pripojené mobily: ${n} z ${ciel}`;
+}, 500);
 for (;;) { // po jednom, kým nesedí počet
   if (mobily.length < ciel) await pridaj(mobily.length);
   else if (mobily.length > ciel) mobily.pop().closest('figure').remove();

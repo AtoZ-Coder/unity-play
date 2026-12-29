@@ -10,8 +10,8 @@
   let jazyk = Q.get('lang'); try { jazyk = jazyk || localStorage.getItem('festival-lang'); } catch { /* ide aj bez */ }
   const SK = jazyk ? jazyk === 'sk' : /^(sk|cs)/i.test(navigator.language || '');
   const T = SK
-    ? { spust: 'Spustiť hudbu', nacitavam: 'Načítavam hudbu', znova: 'Hudba sa nenačítala, skúsiť znova', vyzva: 'Naskenuj a hraj', wifi: 'Pripoj sa na Wi-Fi ', spat: 'Späť na portfólio', ludi: (n) => (n === 1 ? 'človek hrá s nami' : n > 1 && n < 5 ? 'ľudia hrajú s nami' : 'ľudí hrá s nami'), bez: 'Spájam sa s mobilmi' }
-    : { spust: 'Start the music', nacitavam: 'Loading the music', znova: 'The music did not load, try again', vyzva: 'Scan and play', wifi: 'Join the Wi-Fi ', spat: 'Back to the portfolio', ludi: (n) => (n === 1 ? 'person is playing' : 'people are playing'), bez: 'Connecting to phones' };
+    ? { spust: 'Spustiť hudbu', nacitavam: 'Načítavam hudbu', znova: 'Hudba sa nenačítala, skúsiť znova', vyzva: 'Naskenuj a hraj', wifi: 'Pripoj sa na Wi-Fi ', spat: 'Späť na portfólio', ludi: (n) => (n === 1 ? 'človek hrá s nami' : n > 1 && n < 5 ? 'ľudia hrajú s nami' : 'ľudí hrá s nami'), bez: 'Spájam sa s mobilmi', blok: 'Mobily sa nedajú pripojiť. Táto Wi-Fi ich asi blokuje, skús na tomto počítači internet z mobilu.' }
+    : { spust: 'Start the music', nacitavam: 'Loading the music', znova: 'The music did not load, try again', vyzva: 'Scan and play', wifi: 'Join the Wi-Fi ', spat: 'Back to the portfolio', ludi: (n) => (n === 1 ? 'person is playing' : 'people are playing'), bez: 'Connecting to phones', blok: 'Phones cannot connect. This Wi-Fi probably blocks them, try mobile data on this computer.' };
   document.documentElement.lang = SK ? 'sk' : 'en';
   $('spust').textContent = T.spust; $('vyzva').textContent = T.vyzva; $('spat').textContent = T.spat; $('kolko').textContent = T.bez;
 
@@ -110,13 +110,17 @@
     kresliQr('wifiqr', `WIFI:T:nopass;S:${name.replace(/[\\;,:"]/g, '\\$&')};;`, T.wifi + name);
     $('wifitext').textContent = `1. ${T.wifi}${name}`; $('vyzva').textContent = `2. ${T.vyzva}`; $('wifi').hidden = false; $('vstup').classList.add('dva');
   }).catch(() => {});
-  let kod = ''; try { kod = sessionStorage.getItem('unity-kod') || ''; } catch { /* nič */ } // po obnovení stránky ostáva ten istý QR kód
-  const sp = window.unitySpojenie({ kod, plato: true, sprava, stav(ano) {
+  let ulozeny = ''; try { ulozeny = sessionStorage.getItem('unity-kod') || ''; } catch { /* nič */ } // po obnovení stránky ostáva ten istý QR kód
+  const [zAdresy] = /^[0-9][A-Z0-9]{4,8}$/.exec(Q.get('s') || '') || ['']; // ?s= posiela portfólio, ktoré ukazuje ten istý QR kód
+  const kod = !zAdresy || ulozeny.slice(1) === zAdresy.slice(1) ? ulozeny : zAdresy;
+  function ukazQr(k) { const adresa = new URL(`m/?s=${k}`, location.href).href; kresliQr('qr', adresa, adresa); $('vstup').hidden = false; }
+  if (kod && !MIESTNE) ukazQr(kod);
+  if (!MIESTNE) setTimeout(() => { if (!spojene) { T.bez = T.blok; pocet(); } }, 10000);
+  const sp = window.unitySpojenie({ kod, volny: kod !== ulozeny, plato: true, sprava, stav(ano) {
     spojene = ano; pocet();
     if (!ano) return; // QR ostáva, spojenie sa vráti samo
     try { sessionStorage.setItem('unity-kod', sp.kod); } catch { /* nič */ }
-    const adresa = new URL(`m/?s=${sp.kod}`, location.href).href;
-    kresliQr('qr', adresa, adresa); $('vstup').hidden = false;
+    ukazQr(sp.kod);
     poslany = -1; sp.posli({ t: 'kto' }); // mobily, ktoré tu už sú, sa hneď ohlásia
   } });
 

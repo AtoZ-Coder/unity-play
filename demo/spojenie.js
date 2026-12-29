@@ -2,6 +2,7 @@
 // Stránka z internetu (https, GitHub Pages) ide cez verejný MQTT server, bez záruky.
 // Stránka z nášho servera (http, MacBook alebo Raspberry Pi) ide rovno naň, bez internetu. Správy sú rovnaké.
 //   unitySpojenie({ kod, plato, id, sprava(m), stav(spojene) }) -> { posli(m), kod }   správu s id dostane len ten jeden mobil
+//   volny = s týmto kódom sa ešte nikto nespojil, takže pri výpadku servera sa smie skúsiť ďalší
 //   kod: 1. znak = poradie servera v zozname, zvyšok = miestnosť (je v QR kóde)
 (function () {
   'use strict';
@@ -37,7 +38,7 @@
 
   window.unitySpojenie = function (o) {
     if (location.protocol === 'http:') return miestne(o);
-    var kod = o.kod, ws = null, hotove = false, pokus = 0, ping = null, server = kod ? +kod.charAt(0) || 0 : 0, izba = kod ? kod.slice(1) : nahodne(5), pevny = !!kod;
+    var kod = o.kod, ws = null, hotove = false, pokus = 0, ping = null, server = kod ? +kod.charAt(0) || 0 : 0, izba = kod ? kod.slice(1) : nahodne(5), pevny = !!kod && !o.volny;
     if (server >= SERVERY.length) server = 0;
     var API = { kod: '', posli: function (m) {
       if (!hotove || !ws || ws.readyState !== 1) return false;
